@@ -3,13 +3,14 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "voxshift"
+name = "quevox"
 version = "0.1.0"
 description = "Free, local real-time voice changer: DSP voice graphs plus Seed-VC AI voices."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-only" }
-dependencies = ["numpy>=1.26", "scipy>=1.13", "sounddevice>=0.5", "soundfile>=0.12"]
+dependencies = ["numpy>=1.26", "scipy>=1.13", "sounddevice>=0.5", "soundfile>=0.12", "pywebview>=5.3",
+                "pystray>=0.19", "pillow>=10"]
 
 [project.optional-dependencies]
 ai = ["torch", "torchaudio", "librosa>=0.10", "transformers==4.46.3", "huggingface_hub>=0.28,<1.0",
@@ -18,13 +19,13 @@ onnx = ["onnx>=1.17", "onnxruntime-directml>=1.20; platform_system == 'Windows'"
 test = ["pytest>=8"]
 
 [project.scripts]
-voxshift = "voxshift.cli:main"
+quevox = "quevox.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["voxshift*"]
+include = ["quevox*"]
 
 [tool.setuptools.package-data]
-voxshift = ["voices/*.json"]
+quevox = ["voices/*.json", "assets/*", "ui/web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SEEDVC_DIR = Path(os.environ.get("VOXSHIFT_SEEDVC", REPO_ROOT / "third_party" / "seed-vc"))
+SEEDVC_DIR = Path(os.environ.get("QUEVOX_SEEDVC", REPO_ROOT / "third_party" / "seed-vc"))
 
 MODEL_PRESETS = {
     # name: (HF checkpoint, Seed-VC config)
@@ -60,7 +60,7 @@ def _seedvc_imports():
     if not (SEEDVC_DIR / "modules").is_dir():
         raise RuntimeError(
             f"Seed-VC not found at {SEEDVC_DIR}. Run `git submodule update --init` "
-            "or set VOXSHIFT_SEEDVC.")
+            "or set QUEVOX_SEEDVC.")
     if str(SEEDVC_DIR) not in sys.path:
         sys.path.insert(0, str(SEEDVC_DIR))
     _stub_dac()
@@ -465,7 +465,7 @@ class SeedVCProcessor:
                               callback only moves samples; adds one block of
                               latency but never blocks the callback.
 
-    ONNX voices run on the express engine (:mod:`voxshift.ai.express`) unless the voice
+    ONNX voices run on the express engine (:mod:`quevox.ai.express`) unless the voice
     says ``"express": false``. In threaded mode the output buffer is a self-correcting
     jitter buffer: a GPU stall (a game loading, a driver hiccup) briefly underruns, and the
     delay it added is trimmed back out afterwards instead of staying for the rest of the call.

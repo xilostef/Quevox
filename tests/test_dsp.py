@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from voxshift.dsp.graph import Voice
-from voxshift.dsp.nodes import NODE_TYPES, Biquad, Delay, FormantPitchShifter, PitchShift
-from voxshift.dsp.stft import StreamingSTFT
-from voxshift.presets import is_ai, list_presets
+from quevox.dsp.graph import Voice
+from quevox.dsp.nodes import NODE_TYPES, Biquad, Delay, FormantPitchShifter, PitchShift
+from quevox.dsp.stft import StreamingSTFT
+from quevox.presets import is_ai, list_presets
 
 SR = 48000
 
@@ -98,7 +98,7 @@ def test_parallel_branches_are_latency_aligned():
 def test_partitioned_reverb_matches_direct_convolution():
     from scipy.signal import fftconvolve
 
-    from voxshift.dsp.nodes import ConvolutionReverb
+    from quevox.dsp.nodes import ConvolutionReverb
     node = ConvolutionReverb(SR, decay_s=0.3, predelay_ms=30, mix=1.0)
     x = np.random.default_rng(3).standard_normal(SR // 2)
     y = run(node, x, 300)

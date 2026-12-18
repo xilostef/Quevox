@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from voxshift.presets import build_processor, load_spec
+from quevox.presets import build_processor, load_spec
 
 SR = 48000
 
@@ -10,7 +10,7 @@ SR = 48000
 @pytest.fixture
 def engine():
     try:
-        from voxshift.audio.engine import AudioEngine
+        from quevox.audio.engine import AudioEngine
         return AudioEngine(samplerate=SR, blocksize=480)
     except Exception as e:  # no PortAudio devices on this machine
         pytest.skip(f"no audio devices: {e}")

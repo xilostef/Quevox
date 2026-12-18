@@ -1,4 +1,4 @@
-"""VoxShift — local real-time voice changer."""
+"""Quévox — local real-time voice changer."""
 import os
 
 # numpy's OpenBLAS reserves a work buffer per CPU thread at import: ~1.4 GB of

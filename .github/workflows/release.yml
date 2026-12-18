@@ -48,23 +48,23 @@ jobs:
       - name: Version
         id: version
         run: |
-          $v = python -c "import runpy; print(runpy.run_path('voxshift/__init__.py')['__version__'])"
+          $v = python -c "import runpy; print(runpy.run_path('quevox/__init__.py')['__version__'])"
           "version=$v" >> $env:GITHUB_OUTPUT
-          "VoxShift $v"
+          "Quévox $v"
 
       - name: AI voice pack (from the models-v1 release)
         run: |
           gh release download models-v1 --repo $env:GITHUB_REPOSITORY --dir build/models-v1
-          python -c "import json, pathlib; from voxshift.ai import model_pack as m; d = pathlib.Path('build/models-v1'); print(m.assemble(json.loads((d / 'manifest.json').read_text()), d, pathlib.Path('models')))"
+          python -c "import json, pathlib; from quevox.ai import model_pack as m; d = pathlib.Path('build/models-v1'); print(m.assemble(json.loads((d / 'manifest.json').read_text()), d, pathlib.Path('models')))"
 
       - name: App (PyInstaller)
         run: python packaging/build.py --no-installer
 
       - name: Smoke test and file list
         run: |
-          & "build/dist/VoxShift/voxshift-cli.exe" voices
-          if ($LASTEXITCODE) { throw "voxshift-cli.exe did not start" }
-          $root = (Resolve-Path build/dist/VoxShift).Path
+          & "build/dist/Quevox/quevox-cli.exe" voices
+          if ($LASTEXITCODE) { throw "quevox-cli.exe did not start" }
+          $root = (Resolve-Path build/dist/Quevox).Path
           Get-ChildItem $root -Recurse -File | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') } |
             Sort-Object | Set-Content build/app-files.txt
           "$((Get-Content build/app-files.txt).Count) files in the app folder"
@@ -84,8 +84,8 @@ jobs:
         with:
           name: unsigned-exes
           path: |
-            build/dist/VoxShift/VoxShift.exe
-            build/dist/VoxShift/voxshift-cli.exe
+            build/dist/Quevox/Quevox.exe
+            build/dist/Quevox/quevox-cli.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -105,7 +105,7 @@ jobs:
 
       - name: Put the signed executables into the app
         if: env.SIGN == 'true'
-        run: Copy-Item build/signed-exes/*.exe build/dist/VoxShift/ -Force
+        run: Copy-Item build/signed-exes/*.exe build/dist/Quevox/ -Force
 
       # Microsoft Store package. The Store signs it, so it is built after the executables are
       # signed and needs no signing of its own. Without the repository variables below it gets a
@@ -120,8 +120,8 @@ jobs:
       - name: Keep the Store package
         uses: actions/upload-artifact@v7
         with:
-          name: VoxShift-${{ steps.version.outputs.version }}-store-msix
-          path: build/VoxShift-*-store.msix
+          name: Quévox-${{ steps.version.outputs.version }}-store-msix
+          path: build/Quévox-*-store.msix
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -140,7 +140,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: unsigned-installers
-          path: build/VoxShift-Setup-*.exe
+          path: build/Quevox-Setup-*.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -164,14 +164,14 @@ jobs:
         if: env.SIGN == 'true'
         run: |
           Copy-Item build/signed-installers/*.exe build/ -Force
-          $bad = Get-ChildItem build/dist/VoxShift/*.exe, build/VoxShift-Setup-*.exe | Get-AuthenticodeSignature | Where-Object Status -ne Valid
+          $bad = Get-ChildItem build/dist/Quevox/*.exe, build/Quevox-Setup-*.exe | Get-AuthenticodeSignature | Where-Object Status -ne Valid
           if ($bad) { $bad | Format-Table Path, Status -AutoSize | Out-String | Write-Host; throw "some files are not validly signed" }
 
       - name: Keep the installers
         uses: actions/upload-artifact@v7
         with:
-          name: VoxShift-${{ steps.version.outputs.version }}-installers
-          path: build/VoxShift-Setup-*.exe
+          name: Quévox-${{ steps.version.outputs.version }}-installers
+          path: build/Quevox-Setup-*.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

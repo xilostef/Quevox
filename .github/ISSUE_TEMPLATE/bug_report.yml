@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in VoxShift doesn't work
+description: Something in Quévox doesn't work
 body:
   - type: textarea
     attributes:
@@ -9,7 +9,7 @@ body:
       required: true
   - type: input
     attributes:
-      label: VoxShift version
+      label: Quévox version
       placeholder: "0.3.1"
     validations:
       required: true
@@ -17,8 +17,8 @@ body:
     attributes:
       label: Diagnostics
       description: >
-        In VoxShift open Settings > Virtual microphone > Copy diagnostics and paste here
-        (or run `voxshift-cli doctor` in the install folder). It lists your audio devices and
+        In Quévox open Settings > Virtual microphone > Copy diagnostics and paste here
+        (or run `quevox-cli doctor` in the install folder). It lists your audio devices and
         where your voice is going, and contains no personal data.
       render: text
   - type: input

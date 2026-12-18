@@ -1,12 +1,12 @@
 """Build the standalone app (and its installer when Inno Setup is available).
 
-    python packaging/build.py            # -> build/dist/VoxShift/  (+ build/VoxShift-Setup-<ver>.exe)
+    python packaging/build.py            # -> build/dist/Quevox/  (+ build/Quevox-Setup-<ver>.exe)
     python packaging/build.py --no-installer
     python packaging/build.py --bundle-models   # offline installer (~880 MB) instead of the web installer
     python packaging/build.py --skip-pyinstaller   # installer only, from the existing app folder (CI signs it first)
 
 Requires the dev environment once, to export the AI model to ONNX
-(`python -m voxshift export-onnx`); the resulting app needs no Python,
+(`python -m quevox export-onnx`); the resulting app needs no Python,
 PyTorch or internet connection.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
-DIST = BUILD / "dist" / "VoxShift"
+DIST = BUILD / "dist" / "Quévox"
 MODEL = ROOT / "models" / "onnx" / "whisper-small-bigvgan"
 MODEL_FILES = ["config.json", "features.npz", "whisper_encoder.onnx", "length_regulator.onnx",
                "dit_step.onnx", "campplus.onnx", "vocoder.onnx"]
@@ -29,7 +29,7 @@ ISCC_CANDIDATES = [Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"), Path(r
 
 def version() -> str:
     ns: dict = {}
-    exec((ROOT / "voxshift" / "__init__.py").read_text(), ns)
+    exec((ROOT / "quevox" / "__init__.py").read_text(), ns)
     return ns["__version__"]
 
 
@@ -38,21 +38,21 @@ def main():
     ap.add_argument("--no-installer", action="store_true")
     ap.add_argument("--bundle-models", action="store_true", help="offline installer with the AI model inside")
     ap.add_argument("--skip-pyinstaller", action="store_true",
-                    help="reuse build/dist/VoxShift as it is (e.g. after its .exe files were signed)")
+                    help="reuse build/dist/Quevox as it is (e.g. after its .exe files were signed)")
     args = ap.parse_args()
 
     missing = [f for f in MODEL_FILES if not (MODEL / f).is_file()]
     if missing:
-        sys.exit(f"AI model not exported ({', '.join(missing)} missing): run `python -m voxshift export-onnx`")
-    if not (ROOT / "voxshift" / "assets" / "voxshift.ico").is_file():
+        sys.exit(f"AI model not exported ({', '.join(missing)} missing): run `python -m quevox export-onnx`")
+    if not (ROOT / "quevox" / "assets" / "quevox.ico").is_file():
         subprocess.run([sys.executable, str(ROOT / "packaging" / "make_icon.py")], check=True)
 
     if args.skip_pyinstaller:
-        if not (DIST / "VoxShift.exe").is_file():
+        if not (DIST / "Quevox.exe").is_file():
             sys.exit(f"--skip-pyinstaller: no app in {DIST}; run without it first")
     else:
         print("== PyInstaller")
-        subprocess.run([sys.executable, "-m", "PyInstaller", str(ROOT / "packaging" / "voxshift.spec"),
+        subprocess.run([sys.executable, "-m", "PyInstaller", str(ROOT / "packaging" / "quevox.spec"),
                         "--noconfirm", "--distpath", str(BUILD / "dist"), "--workpath", str(BUILD / "work")],
                        check=True)
 
@@ -80,14 +80,14 @@ def main():
         return
     print("== Inno Setup")
     subprocess.run([str(iscc), f"/DAppVersion={version()}", f"/DDistDir={DIST}", f"/DOutDir={BUILD}",
-                    *iscc_defines, str(ROOT / "packaging" / "voxshift.iss")], check=True)
+                    *iscc_defines, str(ROOT / "packaging" / "quevox.iss")], check=True)
 
 
 def write_model_pack() -> Path:
     """Chunk the model into build/model-pack (what gets published as the models release) and
     emit the Pascal include that makes the installer download exactly those chunks."""
     sys.path.insert(0, str(ROOT))
-    from voxshift.ai import model_pack
+    from quevox.ai import model_pack
 
     pack_dir = BUILD / "model-pack"
     shutil.rmtree(pack_dir, ignore_errors=True)

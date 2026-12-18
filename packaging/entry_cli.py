@@ -1,4 +1,4 @@
-"""Frozen entry point: voxshift-cli.exe (console tools: convert, live, cable, voices)."""
-from voxshift.cli import main
+"""Frozen entry point: quevox-cli.exe (console tools: convert, live, cable, voices)."""
+from quevox.cli import main
 
 main()

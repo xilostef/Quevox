@@ -1,6 +1,6 @@
 # PyInstaller spec: one folder, two executables sharing one runtime.
-#   VoxShift.exe      windowed desktop app
-#   voxshift-cli.exe  console tools (convert / live / cable / voices)
+#   Quevox.exe      windowed desktop app
+#   quevox-cli.exe  console tools (convert / live / cable / voices)
 # Build with:  python packaging/build.py
 import os
 import re
@@ -10,10 +10,10 @@ from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, 
                                                  VarFileInfo, VarStruct, VSVersionInfo)
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
-ICON = os.path.join(ROOT, "voxshift", "assets", "voxshift.ico")
+ICON = os.path.join(ROOT, "quevox", "assets", "quevox.ico")
 
 _ns = {}
-with open(os.path.join(ROOT, "voxshift", "__init__.py"), encoding="utf-8") as _f:
+with open(os.path.join(ROOT, "quevox", "__init__.py"), encoding="utf-8") as _f:
     exec(_f.read(), _ns)
 VERSION = _ns["__version__"]
 
@@ -21,9 +21,9 @@ VERSION = _ns["__version__"]
 def version_info(description, filename):
     """Windows version resource. Code signing (SignPath) requires the product name and version on signed files."""
     nums = tuple(([int(n) for n in re.findall(r"\d+", VERSION)] + [0, 0, 0, 0])[:4])
-    strings = [("CompanyName", "VoxShift"), ("FileDescription", description), ("FileVersion", VERSION),
-               ("InternalName", filename[:-4]), ("LegalCopyright", "GPL-3.0, VoxShift contributors"),
-               ("OriginalFilename", filename), ("ProductName", "VoxShift"), ("ProductVersion", VERSION)]
+    strings = [("CompanyName", "Quévox"), ("FileDescription", description), ("FileVersion", VERSION),
+               ("InternalName", filename[:-4]), ("LegalCopyright", "GPL-3.0, Quévox contributors"),
+               ("OriginalFilename", filename), ("ProductName", "Quévox"), ("ProductVersion", VERSION)]
     return VSVersionInfo(
         ffi=FixedFileInfo(filevers=nums, prodvers=nums, mask=0x3F, flags=0x0, OS=0x40004, fileType=0x1,
                           subtype=0x0, date=(0, 0)),
@@ -44,10 +44,11 @@ a = Analysis(
     pathex=[ROOT],
     binaries=collect_dynamic_libs("onnxruntime"),  # onnxruntime.dll + DirectML.dll
     datas=[
-        (os.path.join(ROOT, "voxshift", "voices", "*.json"), "voxshift/voices"),
-        (os.path.join(ROOT, "voxshift", "assets", "*"), "voxshift/assets"),
+        (os.path.join(ROOT, "quevox", "voices", "*.json"), "quevox/voices"),
+        (os.path.join(ROOT, "quevox", "assets", "*"), "quevox/assets"),
+        (os.path.join(ROOT, "quevox", "ui", "web", "*"), "quevox/ui/web"),
     ],
-    hiddenimports=["pystray._win32", "PIL._tkinter_finder"],
+    hiddenimports=["pystray._win32", "webview.platforms.edgechromium", "webview.platforms.winforms"],
     excludes=EXCLUDES,
     noarchive=False,
 )
@@ -58,8 +59,8 @@ def scripts_without(name):
     return [s for s in a.scripts if s[0] != name]
 
 
-gui = EXE(pyz, scripts_without("entry_cli"), [], exclude_binaries=True, name="VoxShift",
-          console=False, icon=ICON, upx=False, version=version_info("VoxShift voice changer", "VoxShift.exe"))
-cli = EXE(pyz, scripts_without("entry_gui"), [], exclude_binaries=True, name="voxshift-cli",
-          console=True, icon=ICON, upx=False, version=version_info("VoxShift command line", "voxshift-cli.exe"))
-coll = COLLECT(gui, cli, a.binaries, a.datas, name="VoxShift", upx=False)
+gui = EXE(pyz, scripts_without("entry_cli"), [], exclude_binaries=True, name="Quevox",
+          console=False, icon=ICON, upx=False, version=version_info("Quévox voice changer", "Quevox.exe"))
+cli = EXE(pyz, scripts_without("entry_gui"), [], exclude_binaries=True, name="quevox-cli",
+          console=True, icon=ICON, upx=False, version=version_info("Quévox command line", "quevox-cli.exe"))
+coll = COLLECT(gui, cli, a.binaries, a.datas, name="Quevox", upx=False)

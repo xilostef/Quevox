@@ -5,8 +5,8 @@ import pytest
 torch = pytest.importorskip("torch")
 transformers = pytest.importorskip("transformers")
 
-from voxshift.ai import features as F  # noqa: E402
-from voxshift.ai.seedvc import _seedvc_imports  # noqa: E402
+from quevox.ai import features as F  # noqa: E402
+from quevox.ai.seedvc import _seedvc_imports  # noqa: E402
 
 
 @pytest.fixture(scope="module")

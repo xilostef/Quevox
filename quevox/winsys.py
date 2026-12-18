@@ -39,9 +39,9 @@ def parse_hotkey(spec: str) -> tuple[int, int]:
 
 
 class SingleInstance:
-    """Named mutex; `already_running` is True if another VoxShift holds it."""
+    """Named mutex; `already_running` is True if another Quévox holds it."""
 
-    def __init__(self, name: str = "Local\\VoxShift.SingleInstance"):
+    def __init__(self, name: str = "Local\\Quevox.SingleInstance"):
         self.handle = None
         self.already_running = False
         if IS_WIN:
@@ -53,11 +53,11 @@ class SingleInstance:
 class NamedEvent:
     """Auto-reset Win32 event other processes can signal by name.
 
-    The installer sets ``Local\\VoxShift.Quit`` so a running copy exits
-    before files are replaced; a second launch sets ``Local\\VoxShift.Show``
+    The installer sets ``Local\\Quevox.Quit`` so a running copy exits
+    before files are replaced; a second launch sets ``Local\\Quevox.Show``
     to bring the running window forward instead of starting twice."""
 
-    QUIT, SHOW = "Local\\VoxShift.Quit", "Local\\VoxShift.Show"
+    QUIT, SHOW = "Local\\Quevox.Quit", "Local\\Quevox.Show"
 
     def __init__(self, name: str):
         self.handle = ctypes.WinDLL("kernel32").CreateEventW(None, False, False, name) if IS_WIN else None
@@ -129,11 +129,11 @@ class GlobalHotkeys:
 def autostart_command() -> str:
     from .paths import FROZEN, install_dir
     if FROZEN:
-        return f'"{install_dir() / "VoxShift.exe"}" --minimized'
-    return f'"{sys.executable.replace("python.exe", "pythonw.exe")}" -m voxshift gui --minimized'
+        return f'"{install_dir() / "Quevox.exe"}" --minimized'
+    return f'"{sys.executable.replace("python.exe", "pythonw.exe")}" -m quevox gui --minimized'
 
 
-def get_autostart(name: str = "VoxShift") -> bool:
+def get_autostart(name: str = "Quevox") -> bool:
     from .paths import PACKAGED
     if not IS_WIN or PACKAGED:  # a packaged app starts through its manifest's startup task instead
         return False
@@ -146,7 +146,7 @@ def get_autostart(name: str = "VoxShift") -> bool:
         return False
 
 
-def set_autostart(enabled: bool, name: str = "VoxShift") -> None:
+def set_autostart(enabled: bool, name: str = "Quevox") -> None:
     from .paths import PACKAGED
     if not IS_WIN or PACKAGED:  # its Run key would be private to the package: Windows never reads it
         return
@@ -161,7 +161,7 @@ def set_autostart(enabled: bool, name: str = "VoxShift") -> None:
                 pass
 
 
-def set_app_id(app_id: str = "VoxShift.App") -> None:
+def set_app_id(app_id: str = "Quevox.App") -> None:
     """Own taskbar identity/icon instead of python.exe's."""
     from .paths import PACKAGED
     if IS_WIN and not PACKAGED:  # a packaged app already has its identity from the package
@@ -214,7 +214,7 @@ def enable_dpi_awareness() -> None:
             ctypes.windll.user32.SetProcessDPIAware()
 
 
-def message_box(text: str, title: str = "VoxShift") -> None:
+def message_box(text: str, title: str = "Quévox") -> None:
     if IS_WIN:
         ctypes.windll.user32.MessageBoxW(None, text, title, 0x40)
 
@@ -280,3 +280,52 @@ def mmcss_release(handle) -> None:
             ctypes.WinDLL("avrt").AvRevertMmThreadCharacteristics(handle)
         except Exception:  # noqa: BLE001
             pass
+
+
+# ------------------------------------------------------------------ clipboard / window chrome
+def set_clipboard(text: str) -> bool:
+    """Put ``text`` on the Windows clipboard (CF_UNICODETEXT)."""
+    if sys.platform != "win32":
+        return False
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GlobalAlloc.restype = wintypes.HGLOBAL
+    k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    k32.GlobalLock.restype = ctypes.c_void_p
+    k32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    u32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    data = text.encode("utf-16-le") + b"\0\0"
+    for _ in range(10):  # another app may hold the clipboard for a moment
+        if u32.OpenClipboard(None):
+            break
+        import time
+        time.sleep(0.02)
+    else:
+        return False
+    try:
+        u32.EmptyClipboard()
+        h = k32.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE
+        p = k32.GlobalLock(h)
+        ctypes.memmove(p, data, len(data))
+        k32.GlobalUnlock(h)
+        return bool(u32.SetClipboardData(13, h))  # CF_UNICODETEXT; the clipboard owns h now
+    finally:
+        u32.CloseClipboard()
+
+
+def style_window(hwnd: int, caption_rgb: tuple[int, int, int] = (11, 13, 19)) -> None:
+    """Dark title bar (Windows 10 20H1+) and, on Windows 11, a caption colour matching the app."""
+    if sys.platform != "win32" or not hwnd:
+        return
+    try:
+        dwm = ctypes.WinDLL("dwmapi")
+        on = ctypes.c_int(1)
+        for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (and its pre-20H1 id)
+            if dwm.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(on), 4) == 0:
+                break
+        r, g, b = caption_rgb
+        color = ctypes.c_int(r | g << 8 | b << 16)
+        dwm.DwmSetWindowAttribute(wintypes.HWND(hwnd), 35, ctypes.byref(color), 4)  # DWMWA_CAPTION_COLOR
+    except Exception:  # noqa: BLE001 - cosmetic
+        pass

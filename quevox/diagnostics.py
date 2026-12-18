@@ -22,14 +22,14 @@ class Issue:
 
 def find_issues(output: str | None, default_in: str | None, default_out: str | None,
                 cables: list[Cable], settings=None) -> list[Issue]:
-    """What stops other apps from hearing VoxShift, most important first.
+    """What stops other apps from hearing Quévox, most important first.
 
     ``output`` is the device the voice is sent to (None when no device could be
     chosen); the defaults are Windows' default recording / playback devices."""
     issues = []
     if not cables:
         issues.append(Issue("no-cable", "No virtual microphone is installed, so Discord, OBS and games "
-                                        "can't hear VoxShift."))
+                                        "can't hear Quévox."))
     elif output and not is_cable_playback(output):
         issues.append(Issue("output-not-virtual", f"Your voice is going to “{output}”, so Discord, OBS and "
                                                   "games can't hear it."))
@@ -39,10 +39,10 @@ def find_issues(output: str | None, default_in: str | None, default_out: str | N
                             "is the default output). Make your speakers or headphones the default."))
     if default_in and is_cable_capture(default_in):
         issues.append(Issue("default-mic-is-cable",
-                            f"Windows' default microphone is the virtual microphone (“{default_in}”); VoxShift "
+                            f"Windows' default microphone is the virtual microphone (“{default_in}”); Quévox "
                             "uses a real microphone instead unless you pick one in Settings."))
     if settings is not None and settings.mic_muted:
-        issues.append(Issue("muted", "“Mute mic” is on in VoxShift, so other apps hear silence."))
+        issues.append(Issue("muted", "“Mute mic” is on in Quévox, so other apps hear silence."))
     if settings is not None and not settings.voice_enabled:
         issues.append(Issue("voice-off", "“Voice changer” is switched off, so other apps hear your normal voice."))
     return issues
@@ -74,7 +74,7 @@ def report(settings=None, hostapi: str | None = None, test: bool = True) -> str:
     api = hostapi or default_hostapi()
     from .paths import PACKAGED
     kind = "Store app" if PACKAGED else "installed app" if getattr(sys, "frozen", False) else "source"
-    lines = [f"VoxShift {__version__} ({kind}), "
+    lines = [f"Quévox {__version__} ({kind}), "
              f"{platform.system()} {platform.release()} {platform.version()}",
              f"host API: {api}"]
     default_in, default_out = default_device_name("input", api), default_device_name("output", api)
@@ -83,7 +83,7 @@ def report(settings=None, hostapi: str | None = None, test: bool = True) -> str:
     cables = find_cables(api)
 
     def chosen(saved: str, kind: str) -> tuple[str | None, str]:
-        """(device VoxShift uses, note) for a saved setting, as the app resolves it."""
+        """(device Quévox uses, note) for a saved setting, as the app resolves it."""
         note = ""
         spec = saved
         if saved and saved != "virtual" and not any(saved.lower() in n.lower() for n in names[kind]):
@@ -104,7 +104,7 @@ def report(settings=None, hostapi: str | None = None, test: bool = True) -> str:
               f"  hear-myself device: {s.monitor_device or '(system default)'}",
               f"  voice: {s.voice}, voice changer {'on' if s.voice_enabled else 'OFF'}, "
               f"hear myself {'on' if s.hear_myself else 'off'}, mic {'MUTED' if s.mic_muted else 'not muted'}",
-              "", f"VoxShift records from: {mic}", f"VoxShift sends the voice to: {out}", "",
+              "", f"Quévox records from: {mic}", f"Quévox sends the voice to: {out}", "",
               "virtual microphones:" if cables else "virtual microphones: none found"]
     for c in cables:
         verdict = ""
@@ -114,7 +114,7 @@ def report(settings=None, hostapi: str | None = None, test: bool = True) -> str:
                 verdict = f"  [{'working' if ok else 'NOT passing audio'}, {ratio:.0f} dB]"
             except Exception as e:
                 verdict = f"  [test failed: {e}]"
-        lines.append(f"  {c.label}: VoxShift -> “{c.playback}” -> apps pick the microphone “{c.capture}”{verdict}")
+        lines.append(f"  {c.label}: Quévox -> “{c.playback}” -> apps pick the microphone “{c.capture}”{verdict}")
     issues = find_issues(out, default_in, default_out, cables, s)
     if test and mic:
         try:

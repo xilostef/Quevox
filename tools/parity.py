@@ -10,10 +10,10 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from voxshift.ai import features as F  # noqa: E402
-from voxshift.ai.express import ExpressModel, ExpressStreamer, whisper_log_mel_window  # noqa: E402
-from voxshift.ai.onnx_backend import NumpyStreamer, OnnxSeedVCModel, load_audio  # noqa: E402
-from voxshift.ai.seedvc import StreamConfig  # noqa: E402
+from quevox.ai import features as F  # noqa: E402
+from quevox.ai.express import ExpressModel, ExpressStreamer, whisper_log_mel_window  # noqa: E402
+from quevox.ai.onnx_backend import NumpyStreamer, OnnxSeedVCModel, load_audio  # noqa: E402
+from quevox.ai.seedvc import StreamConfig  # noqa: E402
 
 block_time = float(sys.argv[1]) if len(sys.argv) > 1 else 0.3
 steps = int(sys.argv[2]) if len(sys.argv) > 2 else 6

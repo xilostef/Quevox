@@ -22,12 +22,12 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from ..paths import install_dir, user_models_dir
+from ..paths import install_dir, legacy_models_dir, user_models_dir
 
 REPO = "Metrix187/voxshift"
 PACK_TAG = "models-v1"
 MODEL_NAME = "whisper-small-bigvgan"
-BASE_URL = os.environ.get("VOXSHIFT_PACK_URL", f"https://github.com/{REPO}/releases/download/{PACK_TAG}/")
+BASE_URL = os.environ.get("QUEVOX_PACK_URL", f"https://github.com/{REPO}/releases/download/{PACK_TAG}/")
 CHUNK = 25 * 2**20
 _BUF = 2**20
 
@@ -44,7 +44,7 @@ def _sha256(path: Path) -> str:
 
 def find_model(name: str = MODEL_NAME) -> Path | None:
     """Installed model folder: bundled next to the app / repo, else downloaded."""
-    for root in (install_dir() / "models", user_models_dir()):
+    for root in (install_dir() / "models", user_models_dir(), legacy_models_dir()):
         d = root / "onnx" / name
         if (d / "config.json").is_file():
             return d
@@ -142,7 +142,7 @@ def _fetch(url: str, path: Path, size: int, sha: str, cancel: threading.Event | 
             have = 0
         try:
             if have < size:
-                req = urllib.request.Request(url, headers={"User-Agent": "VoxShift", "Range": f"bytes={have}-"})
+                req = urllib.request.Request(url, headers={"User-Agent": "Quevox", "Range": f"bytes={have}-"})
                 with urllib.request.urlopen(req, timeout=30) as r, open(path, "ab" if r.status == 206 else "wb") as f:
                     if r.status != 206:
                         on_bytes(-have)  # server ignored Range: restart this chunk
@@ -167,7 +167,7 @@ def _fetch(url: str, path: Path, size: int, sha: str, cancel: threading.Event | 
 def download(progress: Progress | None = None, cancel: threading.Event | None = None,
              base_url: str = BASE_URL, dest_root: Path | None = None) -> Path:
     """Fetch the AI voice pack (resumable) and install it. Returns the model dir."""
-    req = urllib.request.Request(base_url + "manifest.json", headers={"User-Agent": "VoxShift"})
+    req = urllib.request.Request(base_url + "manifest.json", headers={"User-Agent": "Quevox"})
     with urllib.request.urlopen(req, timeout=30) as r:
         manifest = json.loads(r.read())
     cache = (Path(dest_root) if dest_root else user_models_dir()) / ".download"

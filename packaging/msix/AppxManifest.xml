@@ -3,7 +3,7 @@
      Identity Name, Publisher and PublisherDisplayName must be copied from Partner Center
      (Product management > Product identity); the Store re-signs the package, so no certificate
      is needed. The command-line tools are a second application so that they can carry the
-     console execution alias "voxshift-cli". -->
+     console execution alias "quevox-cli". -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -15,7 +15,7 @@
   IgnorableNamespaces="uap uap5 uap10 desktop desktop4 rescap">
   <Identity Name="{identity_name}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>VoxShift</DisplayName>
+    <DisplayName>Quévox</DisplayName>
     <PublisherDisplayName>{publisher_display_name}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -31,29 +31,29 @@
     <DeviceCapability Name="microphone" />
   </Capabilities>
   <Applications>
-    <Application Id="VoxShift" Executable="VoxShift.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="VoxShift" Description="VoxShift real-time voice changer"
+    <Application Id="Quevox" Executable="Quevox.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Quévox" Description="Quévox real-time voice changer"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
       <Extensions>
-        <desktop:Extension Category="windows.startupTask" Executable="VoxShift.exe"
+        <desktop:Extension Category="windows.startupTask" Executable="Quevox.exe"
           EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--minimized">
-          <desktop:StartupTask TaskId="VoxShiftStartup" Enabled="false" DisplayName="VoxShift" />
+          <desktop:StartupTask TaskId="QuevoxStartup" Enabled="false" DisplayName="Quévox" />
         </desktop:Extension>
       </Extensions>
     </Application>
-    <Application Id="VoxShiftCli" Executable="voxshift-cli.exe" EntryPoint="Windows.FullTrustApplication"
+    <Application Id="QuevoxCli" Executable="quevox-cli.exe" EntryPoint="Windows.FullTrustApplication"
       desktop4:SupportsMultipleInstances="true">
-      <uap:VisualElements DisplayName="VoxShift command line" Description="VoxShift command line tools"
+      <uap:VisualElements DisplayName="Quévox command line" Description="Quévox command line tools"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" AppListEntry="none" />
       <Extensions>
-        <uap5:Extension Category="windows.appExecutionAlias" Executable="voxshift-cli.exe"
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="quevox-cli.exe"
           EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias desktop4:Subsystem="console">
-            <uap5:ExecutionAlias Alias="voxshift-cli.exe" />
+            <uap5:ExecutionAlias Alias="quevox-cli.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
       </Extensions>

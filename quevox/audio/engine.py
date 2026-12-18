@@ -59,7 +59,7 @@ def real_microphone(index: int, hostapi: str) -> int:
     """``index`` unless it is a virtual cable's capture end: then the first real microphone.
 
     A virtual cable can end up as Windows' default recording device. Recording from it would
-    feed VoxShift its own output instead of your voice, and other apps would hear silence."""
+    feed Quévox its own output instead of your voice, and other apps would hear silence."""
     from .cable import is_cable_capture
     if index >= 0 and not is_cable_capture(sd.query_devices(index)["name"]):
         return index
@@ -70,14 +70,14 @@ class NoVirtualCable(RuntimeError):
     pass
 
 
-_CLI = "voxshift-cli" if getattr(sys, "frozen", False) else "python -m voxshift"
+_CLI = "quevox-cli" if getattr(sys, "frozen", False) else "python -m quevox"
 
 
 def _no_cable_help() -> str:
     from ..paths import PACKAGED, VBCABLE_PAGE
     how = (f"install the free VB-CABLE driver from {VBCABLE_PAGE}" if PACKAGED else
            f"install VB-CABLE:  {_CLI} cable --install   (or 'Set up virtual microphone' in the app)")
-    return ("No virtual microphone found, so other apps cannot hear VoxShift.\n"
+    return ("No virtual microphone found, so other apps cannot hear Quévox.\n"
             f"  * {how}\n"
             "  * or pass --output <device> to send the voice somewhere else")
 

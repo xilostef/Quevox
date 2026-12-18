@@ -1,4 +1,4 @@
-"""Command-line interface: ``python -m voxshift <command>``."""
+"""Command-line interface: ``python -m quevox <command>``."""
 from __future__ import annotations
 
 import argparse
@@ -87,7 +87,7 @@ def cmd_cable(a):
         return
     if a.install:
         install_vbcable(silent=a.silent)
-        print("\nVB-CABLE installed. Reboot if the installer asked you to, then run `python -m voxshift cable`.")
+        print("\nVB-CABLE installed. Reboot if the installer asked you to, then run `python -m quevox cable`.")
         return
     api = a.hostapi or default_hostapi()
     cables = find_cables(api)
@@ -97,7 +97,7 @@ def cmd_cable(a):
     for c in cables:
         ok, ratio = self_test(c, api) if not a.no_test else (None, 0.0)
         verdict = "untested" if ok is None else ("working" if ok else f"NOT passing audio ({ratio:.0f} dB)")
-        print(f"{c.label}: VoxShift -> '{c.playback}' -> apps pick mic '{c.capture}'  [{verdict}]")
+        print(f"{c.label}: Quévox -> '{c.playback}' -> apps pick mic '{c.capture}'  [{verdict}]")
         if c.caveat:
             print(f"    note: {c.caveat}")
 
@@ -194,7 +194,7 @@ def cmd_export_onnx(a):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="voxshift", description="Local real-time voice changer.")
+    p = argparse.ArgumentParser(prog="quevox", description="Local real-time voice changer.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("devices", help="list audio devices")
@@ -280,13 +280,13 @@ def main(argv=None):
         import logging
 
         from .paths import log_dir
-        logging.basicConfig(filename=log_dir() / "voxshift-cli.log", level=logging.INFO,
+        logging.basicConfig(filename=log_dir() / "quevox-cli.log", level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
         a.fn(a)
     except Exception as e:
         import logging
-        logging.getLogger("voxshift.cli").exception("command %s failed", a.cmd)
+        logging.getLogger("quevox.cli").exception("command %s failed", a.cmd)
         raise SystemExit(f"error: {e}")
 
 

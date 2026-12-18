@@ -15,9 +15,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from voxshift.ai.onnx_backend import load_audio  # noqa: E402
-from voxshift.ai.seedvc import SeedVCProcessor  # noqa: E402
-from voxshift.presets import LATENCY, smoothing_overrides  # noqa: E402
+from quevox.ai.onnx_backend import load_audio  # noqa: E402
+from quevox.ai.seedvc import SeedVCProcessor  # noqa: E402
+from quevox.presets import LATENCY, smoothing_overrides  # noqa: E402
 
 SR, HOST = 48000, 512
 engine, mode, steps = sys.argv[1], sys.argv[2], int(sys.argv[3])
@@ -30,7 +30,7 @@ if engine == "classic":
     # mode = upstream smoothing level, applied to the template's 0.5 s block
     spec.update(smoothing_overrides(spec, mode))
 else:
-    from voxshift.winsys import boost_realtime_priority
+    from quevox.winsys import boost_realtime_priority
     boost_realtime_priority()
     spec["block_time"], spec["extra_time_right"] = LATENCY[mode]
 

@@ -1,4 +1,4 @@
-"""Persistent user settings (%APPDATA%\\VoxShift\\settings.json)."""
+"""Persistent user settings (%APPDATA%\\Quevox\\settings.json)."""
 from __future__ import annotations
 
 import json

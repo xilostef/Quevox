@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from voxshift.ai import model_pack as mp
+from quevox.ai import model_pack as mp
 
 
 @pytest.fixture

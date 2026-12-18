@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quévox</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ============================================================ sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="logo.png" alt="" class="brand-logo">
+      <div>
+        <div class="brand-name">Quévox</div>
+        <div class="brand-sub">real-time voice changer</div>
+      </div>
+    </div>
+
+    <button class="power" id="power" aria-pressed="true" title="Voice changer (Ctrl+Alt+F9)">
+      <span class="power-ring"></span>
+      <span class="power-icon" data-icon="power"></span>
+      <span class="power-text"><b id="power-state">On</b><small>Voice changer</small></span>
+    </button>
+
+    <div class="quick">
+      <label class="quick-row" title="Hear myself (Ctrl+Alt+F10)">
+        <span class="qi" data-icon="headphones"></span><span>Hear myself</span>
+        <input type="checkbox" class="switch" id="t-hear">
+      </label>
+      <label class="quick-row" title="Mute mic (Ctrl+Alt+F11)">
+        <span class="qi" data-icon="micoff"></span><span>Mute mic</span>
+        <input type="checkbox" class="switch danger" id="t-mute">
+      </label>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-view="voices"><span data-icon="grid"></span>Voices</button>
+      <button class="nav-item" data-view="soundboard"><span data-icon="pads"></span>Soundboard</button>
+      <button class="nav-item" data-view="settings"><span data-icon="gear"></span>Settings</button>
+    </nav>
+
+    <div class="route-card" id="route-card">
+      <div class="route-label">Apps hear you as</div>
+      <div class="route-mic" id="route-mic">—</div>
+      <div class="route-meta">
+        <span class="pill" id="lat-pill"><span class="dot"></span><span id="lat-pill-text">—</span></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============================================================ main -->
+  <main class="main">
+    <div class="banner hidden" id="banner">
+      <span data-icon="alert"></span><span id="banner-text"></span>
+      <button class="btn small" id="banner-btn"></button>
+    </div>
+    <div class="dlbar hidden" id="dlbar">
+      <span data-icon="download"></span>
+      <div class="dl-body">
+        <div class="dl-top"><span>Downloading AI voices</span><span id="dl-text"></span></div>
+        <div class="progress"><div id="dl-fill"></div></div>
+      </div>
+      <button class="btn small ghost" id="dl-cancel">Pause</button>
+    </div>
+
+    <!-- voices -->
+    <section class="view" id="view-voices">
+      <header class="view-head">
+        <div>
+          <h1>Voices</h1>
+          <p class="sub" id="voices-sub">Pick a voice. It switches live while you talk.</p>
+        </div>
+        <div class="head-actions">
+          <div class="search"><span data-icon="search"></span><input id="search" placeholder="Search voices" spellcheck="false"></div>
+          <button class="btn accent" id="new-voice"><span data-icon="plus"></span>New AI voice</button>
+        </div>
+      </header>
+      <div class="chips" id="chips"></div>
+      <div class="grid" id="voice-grid"></div>
+    </section>
+
+    <!-- soundboard -->
+    <section class="view hidden" id="view-soundboard">
+      <header class="view-head">
+        <div>
+          <h1>Soundboard</h1>
+          <p class="sub" id="sb-sub">Sounds mix straight into your mic.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" id="sb-folder"><span data-icon="folder"></span>Choose folder</button>
+          <button class="btn danger-ghost" id="sb-stop"><span data-icon="stop"></span>Stop all</button>
+        </div>
+      </header>
+      <div class="pads" id="pads"></div>
+    </section>
+
+    <!-- settings -->
+    <section class="view hidden" id="view-settings">
+      <header class="view-head">
+        <div><h1>Settings</h1><p class="sub">Devices, engine, virtual microphone and hotkeys.</p></div>
+        <div class="head-actions"><button class="btn accent" id="save-settings"><span data-icon="check"></span>Save changes</button></div>
+      </header>
+      <div class="settings">
+        <div class="card">
+          <h2><span data-icon="mic"></span>Audio</h2>
+          <div class="field"><label>Microphone</label><select id="s-input"></select></div>
+          <div class="field"><label>Voice output</label><select id="s-output"></select>
+            <small>“virtual” is the virtual microphone other apps listen to.</small></div>
+          <div class="field"><label>Hear-myself device</label><select id="s-monitor"></select></div>
+          <div class="field"><label>Mic gain <b id="v-input_gain_db"></b></label><input type="range" min="-30" max="20" step="0.5" id="s-input_gain_db"></div>
+          <div class="field"><label>Voice gain <b id="v-output_gain_db"></b></label><input type="range" min="-30" max="20" step="0.5" id="s-output_gain_db"></div>
+          <div class="field"><label>Hear-myself volume <b id="v-monitor_gain_db"></b></label><input type="range" min="-30" max="20" step="0.5" id="s-monitor_gain_db"></div>
+        </div>
+        <div class="card">
+          <h2><span data-icon="bolt"></span>AI engine</h2>
+          <div class="field"><label>GPU priority over games</label>
+            <select id="s-gpu_priority">
+              <option value="realtime">Realtime (recommended)</option>
+              <option value="high">High</option>
+              <option value="normal">Normal</option>
+            </select>
+            <small>Realtime keeps AI voices at full speed while a game uses the GPU. Applies on next start.</small></div>
+          <div class="engine-facts" id="engine-facts"></div>
+          <div class="ai-pack" id="ai-pack"></div>
+        </div>
+        <div class="card">
+          <h2><span data-icon="cable"></span>Virtual microphone</h2>
+          <div id="cables"></div>
+          <div class="btn-row">
+            <button class="btn" id="install-cable"><span data-icon="download"></span>Install VB-CABLE</button>
+            <button class="btn" id="test-cable"><span data-icon="wave"></span>Test</button>
+            <button class="btn" id="copy-diag"><span data-icon="copy"></span>Copy diagnostics</button>
+          </div>
+          <small class="muted">Other apps can't hear you? Copy diagnostics and paste them into a bug report.</small>
+        </div>
+        <div class="card">
+          <h2><span data-icon="keyboard"></span>Hotkeys</h2>
+          <div id="hotkeys"></div>
+          <small class="muted">Global shortcuts, e.g. <code>ctrl+alt+f9</code>. They work while you're in a game.</small>
+        </div>
+        <div class="card">
+          <h2><span data-icon="gear"></span>General</h2>
+          <label class="check"><input type="checkbox" class="switch" id="s-autostart"> Start with Windows</label>
+          <label class="check"><input type="checkbox" class="switch" id="s-start_minimized"> Start minimized to the tray</label>
+          <label class="check"><input type="checkbox" class="switch" id="s-close_to_tray"> Closing the window keeps Quévox running in the tray</label>
+        </div>
+        <div class="card about">
+          <h2><span data-icon="info"></span>About</h2>
+          <p><b>Quévox</b> <span id="about-version"></span>: a low-latency voice changer built on
+            <a href="#" data-url="https://github.com/Metrix187/voxshift">VoxShift</a> by Metrix187. GPL-3.0.</p>
+          <p class="muted">AI voices: Seed-VC, Whisper, BigVGAN and CAMPPlus, run locally. Nothing leaves your PC.</p>
+          <div class="btn-row">
+            <button class="btn" data-url="https://github.com/xilostef/Quevox"><span data-icon="github"></span>GitHub</button>
+            <button class="btn" id="open-logs"><span data-icon="folder"></span>Logs</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="statusbar"><span class="dot" id="status-dot"></span><span id="status">Starting…</span></footer>
+  </main>
+
+  <!-- ============================================================ inspector -->
+  <aside class="inspector" id="inspector">
+    <div class="ins-head">
+      <div class="ins-icon" id="ins-icon"></div>
+      <div class="ins-title">
+        <div class="ins-cat" id="ins-cat"></div>
+        <h2 id="ins-name">—</h2>
+      </div>
+    </div>
+    <p class="ins-desc" id="ins-desc"></p>
+
+    <div class="meters">
+      <div class="meter"><span>Mic</span><div class="bar"><div class="fill" id="m-in"></div><div class="peak" id="p-in"></div></div></div>
+      <div class="meter"><span>Voice</span><div class="bar"><div class="fill out" id="m-out"></div><div class="peak" id="p-out"></div></div></div>
+    </div>
+
+    <div class="latency">
+      <div class="lat-num"><span id="lat-ms">—</span><small>ms delay</small></div>
+      <div class="lat-meta"><div id="lat-engine"></div><div class="warn" id="lat-note"></div></div>
+    </div>
+
+    <div class="loading hidden" id="loading">
+      <div class="spinner"></div><div><b id="loading-name"></b><small>Warming up the GPU graphs…</small></div>
+    </div>
+
+    <div class="ai hidden" id="ai-box">
+      <div class="ctl">
+        <div class="ctl-top"><label>Latency</label><span class="hint" id="lat-hint"></span></div>
+        <div class="seg" id="seg-latency"></div>
+      </div>
+      <div class="ctl">
+        <div class="ctl-top"><label>Quality</label><span class="val" id="steps-val"></span></div>
+        <input type="range" min="2" max="30" step="1" id="steps">
+        <div class="scale"><span>Faster</span><span>Cleaner</span></div>
+      </div>
+      <div class="ctl">
+        <div class="ctl-top"><label>Pitch</label><span class="val" id="pitch-val"></span></div>
+        <input type="range" min="-12" max="12" step="0.5" id="pitch" class="center">
+      </div>
+      <div class="ctl">
+        <div class="ctl-top"><label>Formant <small>voice size</small></label><span class="val" id="formant-val"></span></div>
+        <input type="range" min="-6" max="6" step="0.5" id="formant" class="center">
+      </div>
+      <div class="btn-row">
+        <button class="btn small ghost" id="tone-reset"><span data-icon="reset"></span>Reset pitch</button>
+        <button class="btn small danger-ghost hidden" id="delete-voice"><span data-icon="trash"></span>Delete voice</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- ============================================================ modals -->
+<div class="modal hidden" id="m-new">
+  <div class="dialog">
+    <button class="x" data-close><span data-icon="x"></span></button>
+    <div class="dlg-icon"><span data-icon="sparkle"></span></div>
+    <h2>New AI voice</h2>
+    <p class="muted">Clone a voice from 3–10 seconds of one person speaking clearly, without music or noise.</p>
+    <div class="field"><label>Name</label><input id="nv-name" placeholder="e.g. Announcer" maxlength="40"></div>
+    <div class="ref-pick">
+      <button class="ref-opt" id="nv-file"><span data-icon="folder"></span><b>Choose a file</b><small>wav, flac, ogg, mp3</small></button>
+      <button class="ref-opt" id="nv-rec"><span class="rec-ring" id="nv-ring"><span data-icon="mic"></span></span><b id="nv-rec-label">Record 10 s</b><small>from your mic</small></button>
+    </div>
+    <div class="ref-status" id="nv-status">No recording yet</div>
+    <p class="consent"><span data-icon="shield"></span>Only use voices you have permission to use. Don't use Quévox to deceive or impersonate anyone.</p>
+    <div class="dlg-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn accent" id="nv-create">Create voice</button></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="m-confirm">
+  <div class="dialog small">
+    <h2 id="c-title"></h2><p class="muted" id="c-text"></p>
+    <div class="dlg-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn danger" id="c-ok">Delete</button></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

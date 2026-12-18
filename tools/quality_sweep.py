@@ -3,12 +3,12 @@ import sys, time
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from voxshift.ai import features as F
-from voxshift.ai.express import ExpressModel, ExpressStreamer
-from voxshift.ai.onnx_backend import load_audio
-from voxshift.ai.express import open_session
-from voxshift.ai.seedvc import StreamConfig
-from voxshift.winsys import boost_realtime_priority
+from quevox.ai import features as F
+from quevox.ai.express import ExpressModel, ExpressStreamer
+from quevox.ai.onnx_backend import load_audio
+from quevox.ai.express import open_session
+from quevox.ai.seedvc import StreamConfig
+from quevox.winsys import boost_realtime_priority
 boost_realtime_priority()
 SR = 48000
 src = load_audio("docs/samples/original.wav", SR)

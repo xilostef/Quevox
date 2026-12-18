@@ -1,7 +1,7 @@
 """Publish build outputs to GitHub releases, one file at a time with retries.
 
     python packaging/publish.py --models          # build/model-pack -> release models-v1 (not "latest")
-    python packaging/publish.py --app             # build/VoxShift-Setup-<ver>.exe -> release v<ver> (latest)
+    python packaging/publish.py --app             # build/Quevox-Setup-<ver>.exe -> release v<ver> (latest)
 
 Files already on the release with the same SHA-256 are skipped, so re-running
 after a network failure only uploads what is missing. Needs the GitHub CLI.
@@ -20,11 +20,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 sys.path.insert(0, str(ROOT))
-from voxshift.ai.model_pack import PACK_TAG, REPO  # noqa: E402
+from quevox.ai.model_pack import PACK_TAG, REPO  # noqa: E402
 
-# appended to every app release: other projects use the VoxShift name too, and the signing terms
+# appended to every app release: other projects use the Quévox name too, and the signing terms
 # ask for the code signing policy to be linked from release pages
-OFFICIAL_SOURCE = (f"\n\n---\nOfficial VoxShift installers are only published on "
+OFFICIAL_SOURCE = (f"\n\n---\nOfficial Quévox installers are only published on "
                    f"[github.com/{REPO}/releases](https://github.com/{REPO}/releases). "
                    f"[Code signing policy](https://github.com/{REPO}#code-signing-policy)\n")
 
@@ -83,23 +83,23 @@ def main():
         pack = BUILD / "model-pack"
         files = [pack / "manifest.json", *sorted(pack.glob("*.part*"))]
         rid = ensure_release(PACK_TAG, "AI voice pack v1",
-                             "Model chunks downloaded by the VoxShift installer and app. "
+                             "Model chunks downloaded by the Quévox installer and app. "
                              "You don't need to download these by hand.", latest=False)
         upload(PACK_TAG, rid, files)
     if a.app:
         ns: dict = {}
-        exec((ROOT / "voxshift" / "__init__.py").read_text(), ns)
+        exec((ROOT / "quevox" / "__init__.py").read_text(), ns)
         ver = ns["__version__"]
-        exes = [p for p in (BUILD / f"VoxShift-Setup-{ver}.exe", BUILD / f"VoxShift-Setup-{ver}-offline.exe")
+        exes = [p for p in (BUILD / f"Quevox-Setup-{ver}.exe", BUILD / f"Quevox-Setup-{ver}-offline.exe")
                 if p.is_file()]
         if not exes:
             raise SystemExit(f"no installer for {ver} in {BUILD}: run packaging/build.py first")
-        notes = a.notes.read_text(encoding="utf-8") if a.notes else f"VoxShift {ver}"
+        notes = a.notes.read_text(encoding="utf-8") if a.notes else f"Quévox {ver}"
         if "SHA-256:" not in notes:  # hashes of the files actually uploaded (signed ones, in CI)
             notes = notes.rstrip() + "\n\nSHA-256:\n" + "".join(
                 f"- `{p.name}`: `{hashlib.sha256(p.read_bytes()).hexdigest()}`\n" for p in exes)
         notes = notes.rstrip() + OFFICIAL_SOURCE
-        rid = ensure_release(f"v{ver}", f"VoxShift {ver}", notes, latest=True)
+        rid = ensure_release(f"v{ver}", f"Quévox {ver}", notes, latest=True)
         upload(f"v{ver}", rid, exes)
 
 

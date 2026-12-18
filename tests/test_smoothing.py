@@ -1,4 +1,4 @@
-from voxshift.presets import SMOOTHING, load_spec, smoothing_overrides
+from quevox.presets import SMOOTHING, load_spec, smoothing_overrides
 
 
 def test_off_keeps_voice_settings():

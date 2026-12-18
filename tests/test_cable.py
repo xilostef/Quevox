@@ -1,4 +1,4 @@
-from voxshift.audio.cable import find_cables
+from quevox.audio.cable import find_cables
 
 
 def dev(name, i, o):
@@ -30,7 +30,7 @@ def test_cable_a_is_not_mistaken_for_cable():
 
 
 def test_knows_both_ends_of_a_cable():
-    from voxshift.audio.cable import is_cable_capture, is_cable_playback
+    from quevox.audio.cable import is_cable_capture, is_cable_playback
     assert is_cable_playback("CABLE Input (VB-Audio Virtual Cable)")
     assert is_cable_playback("CABLE In 16ch (VB-Audio Virtual Cable)")  # same cable, second endpoint
     assert is_cable_capture("CABLE Output (VB-Audio Virtual Cable)")

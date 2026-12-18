@@ -1,4 +1,4 @@
-# Everything the standalone Windows app bundles (packaging/voxshift.spec), pinned to the
+# Everything the standalone Windows app bundles (packaging/quevox.spec), pinned to the
 # versions the published releases were built with. The release workflow installs exactly this;
 # no PyTorch needed, since the AI voice pack comes ready-made from the models-v1 release.
 numpy==2.5.4
@@ -10,6 +10,6 @@ onnxruntime-directml==1.24.4
 onnx==1.23.2
 pystray==0.19.5
 pillow==12.3.0
-sv-ttk==2.6.1
+pywebview==6.2.1
 pyinstaller==6.22.3
 pyinstaller-hooks-contrib==2026.8

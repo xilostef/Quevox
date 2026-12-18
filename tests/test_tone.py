@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from voxshift.ai import seedvc
-from voxshift.ai.seedvc import ToneShift
+from quevox.ai import seedvc
+from quevox.ai.seedvc import ToneShift
 
 SR = 48000
 
@@ -75,7 +75,7 @@ def test_values_are_clamped_and_none_means_zero():
 
 
 def test_ai_processor_applies_and_reports_the_tone(monkeypatch):
-    from voxshift.ai import onnx_backend
+    from quevox.ai import onnx_backend
 
     class Streamer:
         block_frame, latency, prompt = 4800, 960, None

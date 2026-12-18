@@ -1,4 +1,4 @@
-"""Export the Seed-VC networks to ONNX (``voxshift export-onnx``).
+"""Export the Seed-VC networks to ONNX (``quevox export-onnx``).
 
 Splits the open Seed-VC Whisper-small + BigVGAN checkpoint into networks
 that ONNX Runtime can run without PyTorch:

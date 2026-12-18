@@ -1,6 +1,6 @@
 """Express engine: the Seed-VC ONNX pipeline rebuilt for low latency.
 
-Same networks and weights as :mod:`voxshift.ai.onnx_backend`, and the same
+Same networks and weights as :mod:`quevox.ai.onnx_backend`, and the same
 streaming arithmetic (context windows, skip head / tail, SOLA), but the
 networks run as *static-shape* graphs sized for one stream geometry:
 
@@ -298,7 +298,7 @@ class ExpressModel:
             from .model_pack import find_model
             d = find_model(d.name) or install_dir() / d
         if not (d / "config.json").is_file():
-            raise FileNotFoundError(f"{d} has no exported model; run `python -m voxshift export-onnx` first")
+            raise FileNotFoundError(f"{d} has no exported model; run `python -m quevox export-onnx` first")
         self.dir = d
         self.cfg = json.loads((d / "config.json").read_text())
         self.sr, self.hop = self.cfg["sr"], self.cfg["hop_length"]

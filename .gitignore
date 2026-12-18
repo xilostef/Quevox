@@ -13,3 +13,4 @@ checkpoints/
 renders/
 build/
 bench_out/
+.claude/

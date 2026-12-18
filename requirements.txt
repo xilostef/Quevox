@@ -4,6 +4,10 @@ numpy>=1.26
 scipy>=1.13
 sounddevice>=0.5
 soundfile>=0.12
+# desktop app: WebView2 window + tray icon
+pywebview>=5.3
+pystray>=0.19
+pillow>=10
 # AI voices (Seed-VC runtime)
 librosa>=0.10
 transformers==4.46.3

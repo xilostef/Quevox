@@ -1,6 +1,6 @@
-"""Frozen entry point: VoxShift.exe (windowed desktop app)."""
+"""Frozen entry point: Quevox.exe (windowed desktop app)."""
 import sys
 
-from voxshift.gui import main
+from quevox.gui import main
 
 main(sys.argv[1:])

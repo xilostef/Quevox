@@ -3,9 +3,9 @@ the self-correcting jitter buffer and auto-tuning. GPU-free except the last test
 import numpy as np
 import pytest
 
-from voxshift.ai import express, features as F, seedvc
-from voxshift.ai.seedvc import StreamConfig
-from voxshift.presets import LATENCY, latency_overrides
+from quevox.ai import express, features as F, seedvc
+from quevox.ai.seedvc import StreamConfig
+from quevox.presets import LATENCY, latency_overrides
 
 SR = 48000
 
@@ -32,7 +32,7 @@ def test_windowed_whisper_mel_cut():
 @pytest.mark.parametrize("block_time", [0.1, 0.15, 0.3, 0.5, 1.5])
 def test_geometry_matches_classic_streamer(block_time):
     """The express streamer must cut exactly the windows the classic one does."""
-    from voxshift.ai.onnx_backend import NumpyStreamer
+    from quevox.ai.onnx_backend import NumpyStreamer
 
     class M:  # just enough model for NumpyStreamer's arithmetic
         sr, hop = 22050, 256

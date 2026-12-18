@@ -49,7 +49,7 @@ class OnnxSeedVCModel:
             from .model_pack import find_model
             d = find_model(d.name) or install_dir() / d
         if not (d / "config.json").is_file():
-            raise FileNotFoundError(f"{d} has no exported model; run `python -m voxshift export-onnx` first")
+            raise FileNotFoundError(f"{d} has no exported model; run `python -m quevox export-onnx` first")
         self.dir = d
         self.cfg = json.loads((d / "config.json").read_text())
         self.sr, self.hop = self.cfg["sr"], self.cfg["hop_length"]
@@ -119,7 +119,7 @@ def load_audio(path: str, sr: int) -> np.ndarray:
 
 
 class NumpyStreamer:
-    """numpy port of :class:`voxshift.ai.seedvc.SeedVCStreamer` (same context
+    """numpy port of :class:`quevox.ai.seedvc.SeedVCStreamer` (same context
     windows, skip head/tail and SOLA crossfade) driving :class:`OnnxSeedVCModel`."""
 
     def __init__(self, model: OnnxSeedVCModel, device_sr: int, cfg):

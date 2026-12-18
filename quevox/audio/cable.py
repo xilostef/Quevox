@@ -1,8 +1,8 @@
 """Virtual microphone ("cable") discovery, self-test and VB-CABLE install.
 
-Other apps can only pick VoxShift up as a microphone through a virtual audio
+Other apps can only pick Quévox up as a microphone through a virtual audio
 driver: audio rendered to its *playback* endpoint reappears on its *capture*
-endpoint. VoxShift works with the common ones and prefers them in this order.
+endpoint. Quévox works with the common ones and prefers them in this order.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import sounddevice as sd
 
 log = logging.getLogger(__name__)
 
-# (label, playback endpoint VoxShift writes to, capture endpoint apps select, caveat)
+# (label, playback endpoint Quévox writes to, capture endpoint apps select, caveat)
 KNOWN_CABLES = [
     ("VB-CABLE", "CABLE Input", "CABLE Output", ""),
     ("VB-CABLE A", "CABLE-A Input", "CABLE-A Output", ""),
@@ -39,7 +39,7 @@ VBCABLE_SIGNERS = ("BUREL VINCENT", "Vincent Burel", "VB-Audio")  # VB-Audio's c
 @dataclass
 class Cable:
     label: str
-    playback: str      # full device name VoxShift outputs to
+    playback: str      # full device name Quévox outputs to
     capture: str       # full device name to choose as the mic in Discord/OBS/games
     caveat: str = ""
 
@@ -53,7 +53,7 @@ def _matches(name: str, prefixes) -> bool:
 
 
 def is_cable_playback(name: str) -> bool:
-    """True for the end of a known virtual cable that VoxShift (or Windows) plays into."""
+    """True for the end of a known virtual cable that Quévox (or Windows) plays into."""
     return _matches(name, [k[1] for k in KNOWN_CABLES] + list(_EXTRA_PLAYBACK))
 
 
@@ -113,12 +113,12 @@ def self_test(cable: Cable, hostapi: str | None = None, seconds: float = 1.0) ->
 
 def _env(exe: Path) -> dict:
     import os
-    return {**os.environ, "VOXSHIFT_EXE": str(exe)}  # avoids quoting paths into PowerShell
+    return {**os.environ, "QUEVOX_EXE": str(exe)}  # avoids quoting paths into PowerShell
 
 
 def _verify_signature(exe: Path) -> str:
     """Require a valid Authenticode signature from VB-Audio before running anything."""
-    ps = ("$s = Get-AuthenticodeSignature -LiteralPath $env:VOXSHIFT_EXE; "
+    ps = ("$s = Get-AuthenticodeSignature -LiteralPath $env:QUEVOX_EXE; "
           "'{0}|{1}' -f $s.Status, $s.SignerCertificate.Subject")
     out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=_env(exe), capture_output=True,
                          text=True, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()

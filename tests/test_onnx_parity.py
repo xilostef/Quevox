@@ -1,11 +1,11 @@
 """ONNX Runtime vs PyTorch parity for every exported Seed-VC network.
 
-Integration test: needs the Seed-VC weights and `python -m voxshift export-onnx`.
+Integration test: needs the Seed-VC weights and `python -m quevox export-onnx`.
 """
 import numpy as np
 import pytest
 
-from voxshift.ai.seedvc import REPO_ROOT
+from quevox.ai.seedvc import REPO_ROOT
 
 ONNX_DIR = REPO_ROOT / "models" / "onnx" / "whisper-small-bigvgan"
 pytestmark = pytest.mark.skipif(not (ONNX_DIR / "config.json").is_file(), reason="run export-onnx first")
@@ -16,8 +16,8 @@ def pair(request):
     import onnxruntime as ort
     if request.param not in ort.get_available_providers():
         pytest.skip(f"{request.param} unavailable")
-    from voxshift.ai.onnx_backend import OnnxSeedVCModel
-    from voxshift.ai.seedvc import SeedVCModel
+    from quevox.ai.onnx_backend import OnnxSeedVCModel
+    from quevox.ai.seedvc import SeedVCModel
     return SeedVCModel.get("whisper-small-bigvgan", device="cpu", fp16=False), \
         OnnxSeedVCModel(str(ONNX_DIR), [request.param])
 

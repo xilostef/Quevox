@@ -1,7 +1,7 @@
 """Pack the built app folder as an MSIX for the Microsoft Store.
 
-    python packaging/build.py --no-installer     # build/dist/VoxShift first
-    python packaging/build_msix.py               # -> build/VoxShift-<version>-store.msix
+    python packaging/build.py --no-installer     # build/dist/Quevox first
+    python packaging/build_msix.py               # -> build/Quévox-<version>-store.msix
 
 The Store signs the package itself, so none is needed here; an unsigned MSIX cannot be
 installed by double-clicking. The identity comes from Partner Center (Product management >
@@ -25,24 +25,24 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
-DIST = BUILD / "dist" / "VoxShift"
+DIST = BUILD / "dist" / "Quévox"
 LAYOUT = BUILD / "msix" / "layout"
 # not part of a Store package: the downloaded driver setup, the Inno uninstaller, a bundled model
 EXCLUDE = ("vbcable", "models", "unins000.exe", "unins000.dat")
-TEST_IDENTITY = {"identity_name": "VoxShiftTest.VoxShift", "publisher": "CN=VoxShiftTest",
-                 "publisher_display_name": "VoxShift (test package)"}
+TEST_IDENTITY = {"identity_name": "QuévoxTest.Quévox", "publisher": "CN=QuévoxTest",
+                 "publisher_display_name": "Quévox (test package)"}
 
 
 def app_version() -> str:
     ns: dict = {}
-    exec((ROOT / "voxshift" / "__init__.py").read_text(encoding="utf-8"), ns)
+    exec((ROOT / "quevox" / "__init__.py").read_text(encoding="utf-8"), ns)
     return ns["__version__"]
 
 
 def store_version(version: str) -> str:
     """Package version for the Store: four numbers, the first not 0 and the last 0.
 
-    VoxShift's own versions start at 0, so the first number is one higher: 0.3.1 -> 1.3.1.0."""
+    Quévox's own versions start at 0, so the first number is one higher: 0.3.1 -> 1.3.1.0."""
     nums = ([int(n) for n in re.findall(r"\d+", version)] + [0, 0, 0])[:3]
     return f"{nums[0] + 1}.{nums[1]}.{nums[2]}.0"
 
@@ -59,7 +59,7 @@ def render_manifest(version: str, identity_name: str, publisher: str, publisher_
 def make_assets(out: Path) -> None:
     """Store logo and tiles from the app icon (transparent, so they follow the user's theme)."""
     from PIL import Image
-    icon = Image.open(ROOT / "voxshift" / "assets" / "voxshift.png").convert("RGBA")
+    icon = Image.open(ROOT / "quevox" / "assets" / "quevox.png").convert("RGBA")
     out.mkdir(parents=True, exist_ok=True)
 
     def canvas(width: int, height: int, size: int, name: str) -> None:
@@ -98,7 +98,7 @@ def main():
     identity = {k: getattr(args, k) or v for k, v in TEST_IDENTITY.items()}
     if identity == TEST_IDENTITY:
         print("note: no Partner Center identity given, packing with the test identity (not for the Store)")
-    if not (DIST / "VoxShift.exe").is_file():
+    if not (DIST / "Quevox.exe").is_file():
         sys.exit(f"no app in {DIST}: run packaging/build.py --no-installer first")
     version = app_version()
 
@@ -112,7 +112,7 @@ def main():
     subprocess.run([str(makepri), "createconfig", "/cf", str(config), "/dq", "en-US", "/o"], check=True, cwd=LAYOUT)
     subprocess.run([str(makepri), "new", "/pr", ".", "/cf", str(config), "/mn", "AppxManifest.xml",
                     "/of", "resources.pri", "/o"], check=True, cwd=LAYOUT)
-    out = BUILD / f"VoxShift-{version}-store.msix"
+    out = BUILD / f"Quévox-{version}-store.msix"
     subprocess.run([str(makeappx), "pack", "/d", str(LAYOUT), "/p", str(out), "/o"], check=True)
     print(f"{out} ({out.stat().st_size / 2**20:.0f} MB), package version {store_version(version)}, "
           f"identity {identity['identity_name']}")

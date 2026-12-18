@@ -1,10 +1,10 @@
-"""Routing checks: why other apps can't hear VoxShift."""
+"""Routing checks: why other apps can't hear Quévox."""
 import pytest
 
-from voxshift.audio import engine
-from voxshift.audio.cable import Cable
-from voxshift.diagnostics import find_issues
-from voxshift.settings import Settings
+from quevox.audio import engine
+from quevox.audio.cable import Cable
+from quevox.diagnostics import find_issues
+from quevox.settings import Settings
 
 CABLE_IN, CABLE_OUT = "CABLE Input (VB-Audio Virtual Cable)", "CABLE Output (VB-Audio Virtual Cable)"
 MIC, SPEAKERS = "Microphone (USB Audio Device)", "Speakers (Realtek(R) Audio)"
@@ -55,7 +55,7 @@ def devices(monkeypatch):
 
 def test_default_microphone_is_never_the_cable(devices):
     # Windows made the virtual cable its default recording device: recording from it would
-    # loop VoxShift's own output back in and other apps would hear silence
+    # loop Quévox's own output back in and other apps would hear silence
     assert engine.resolve_device(None, "input", "Windows WASAPI") == 1
     assert engine.resolve_device("", "input", "Windows WASAPI") == 1
     assert engine.default_device_name("input", "Windows WASAPI") == CABLE_OUT
