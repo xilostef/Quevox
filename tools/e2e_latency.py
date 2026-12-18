@@ -6,6 +6,7 @@ how long after each burst starts in the input the converted voice starts in the 
 
     python tools/e2e_latency.py classic 0.5 6
     python tools/e2e_latency.py express fast 6
+    python tools/e2e_latency.py express fast 6 game      # with a performance profile
 """
 import sys
 import time
@@ -17,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from quevox.ai.onnx_backend import load_audio  # noqa: E402
 from quevox.ai.seedvc import SeedVCProcessor  # noqa: E402
-from quevox.presets import LATENCY, smoothing_overrides  # noqa: E402
+from quevox.presets import LATENCY, ai_overrides, smoothing_overrides  # noqa: E402
 
 SR, HOST = 48000, 512
 engine, mode, steps = sys.argv[1], sys.argv[2], int(sys.argv[3])
@@ -31,8 +32,12 @@ if engine == "classic":
     spec.update(smoothing_overrides(spec, mode))
 else:
     from quevox.winsys import boost_realtime_priority
-    boost_realtime_priority()
-    spec["block_time"], spec["extra_time_right"] = LATENCY[mode]
+    profile = sys.argv[4] if len(sys.argv) > 4 else None
+    boost_realtime_priority(0 if profile else 5)  # profiles run at normal GPU priority, like the app
+    if profile:
+        spec.update(ai_overrides(spec, mode, profile, steps))
+    else:
+        spec["block_time"], spec["extra_time_right"] = LATENCY[mode]
 
 proc = SeedVCProcessor(spec, SR, mode="threaded")
 proc.warmup()

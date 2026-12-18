@@ -10,7 +10,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 OUT = Path(__file__).resolve().parent.parent / "quevox" / "assets"
 S = 1024                      # drawn at 4x, downsampled for clean edges
 INK, INK2 = (12, 14, 22), (24, 27, 42)
-MINT, INDIGO = (110, 242, 196), (139, 124, 255)
+TILE, WHITE, SIGNAL = (22, 22, 23), (242, 242, 240), (184, 245, 208)   # graphite, white, mint
 
 
 def gradient(size, a, b):
@@ -26,7 +26,7 @@ def render() -> Image.Image:
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     tile = Image.new("L", (S, S), 0)
     ImageDraw.Draw(tile).rounded_rectangle((24, 24, S - 24, S - 24), radius=230, fill=255)
-    img.paste(gradient((S, S), INK2, INK).convert("RGBA"), (0, 0), tile)
+    img.paste(Image.new("RGBA", (S, S), TILE), (0, 0), tile)
 
     # everything coloured is drawn as a white mask, then filled with the gradient
     mark = Image.new("L", (S, S), 0)
@@ -46,6 +46,8 @@ def render() -> Image.Image:
         x = x0 + i * (bw + gap)
         d.rounded_rectangle((x, c - bh // 2, x + bw, c + bh // 2), radius=bw // 2, fill=255)
     # the Q's tail: a sound wave leaving the ring through the opening, heading down-right
+    tail_mask = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(tail_mask)
     mid = math.radians((gap0 + gap1) / 2)
     ux, uy = math.cos(mid), math.sin(mid)     # outward
     px, py = -uy, ux                          # perpendicular, for the wiggle
@@ -59,10 +61,8 @@ def render() -> Image.Image:
     for x, y in pts:
         d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=255)
 
-    glow = mark.filter(ImageFilter.GaussianBlur(40))
-    glow = ImageChops.multiply(glow, Image.new("L", (S, S), 120))
-    img.paste(gradient((S, S), MINT, INDIGO).convert("RGBA"), (0, 0), ImageChops.multiply(glow, tile))
-    img.paste(gradient((S, S), MINT, INDIGO).convert("RGBA"), (0, 0), mark)
+    img.paste(Image.new("RGBA", (S, S), WHITE), (0, 0), mark)       # flat: no gradient, no glow
+    img.paste(Image.new("RGBA", (S, S), SIGNAL), (0, 0), tail_mask)
     return img
 
 

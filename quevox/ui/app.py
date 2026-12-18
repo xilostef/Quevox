@@ -100,6 +100,9 @@ class Api:
     def set_latency(self, level):
         self._c.set_latency(level)
 
+    def set_profile(self, profile):
+        self._c.set_profile(profile)
+
     def set_gain(self, key, value):
         self._c.set_gain(key, value)
 
@@ -174,14 +177,27 @@ class Api:
         self._c.quit()
 
 
+_crash_file = None
+
+
 def _setup_logging():
     path = log_dir() / "quevox.log"
     handler = logging.handlers.RotatingFileHandler(path, maxBytes=2_000_000, backupCount=2, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.basicConfig(level=logging.INFO, handlers=[handler])
-    if FROZEN and sys.stdout is None:  # windowed build: no console to print to
+    if sys.stdout is None or FROZEN:  # pythonw / windowed build: no console to print to
         sys.stdout = sys.stderr = open(path.with_name("stdout.log"), "a", encoding="utf-8", buffering=1)
-    log.info("Quévox %s starting", __version__)
+    # a native crash (GPU driver, ONNX Runtime) kills the process without a Python traceback:
+    # faulthandler still writes every thread's stack to crash.log
+    import faulthandler
+    global _crash_file
+    _crash_file = open(path.with_name("crash.log"), "a", encoding="utf-8", buffering=1)
+    faulthandler.enable(_crash_file, all_threads=True)
+    sys.excepthook = lambda t, e, tb: log.critical("uncaught exception", exc_info=(t, e, tb))
+    import threading
+    threading.excepthook = lambda a: log.critical("uncaught exception in thread %s", a.thread and a.thread.name,
+                                                  exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
+    log.info("Quévox %s starting (Python %s)", __version__, sys.version.split()[0])
 
 
 def main(argv: list[str] | None = None):

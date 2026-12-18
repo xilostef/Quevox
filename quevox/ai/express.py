@@ -39,6 +39,12 @@ import numpy as np
 from . import features as F
 from .onnx_backend import PROVIDER_PREFERENCE, load_audio
 
+# DirectML crashes (access violation in onnxruntime) when one thread creates or frees a session
+# while another runs one, and it can't run two at once either. Every ONNX Runtime call in this
+# module (create, run, free) goes through this lock.
+GPU_LOCK = threading.RLock()
+SPARE_SETS = 2              # recently released session sets kept open: switching back is instant
+
 WHISPER_FRAMES = 3000       # Whisper's fixed 30 s input
 WHISPER_TOKENS = 1500
 
@@ -92,7 +98,19 @@ def open_session(model, providers: list[str], dims: dict[str, int] | None = None
         so.enable_mem_pattern = False
         so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     src = str(model) if isinstance(model, (str, Path)) else model
-    return ort.InferenceSession(src, sess_options=so, providers=providers)
+    with GPU_LOCK:
+        return ort.InferenceSession(src, sess_options=so, providers=providers)
+
+
+def free_sessions(*objs) -> None:
+    """Drop the last references to sessions (or dicts / lists of them) under the GPU lock."""
+    with GPU_LOCK:
+        for o in objs:
+            if isinstance(o, dict):
+                o.clear()
+            elif isinstance(o, list):
+                o.clear()
+        del objs
 
 
 def recut_whisper(path: Path, n_frames: int) -> bytes:
@@ -281,7 +299,7 @@ class ExpressModel:
 
     _cache: dict[tuple, "ExpressModel"] = {}
     _cache_lock = threading.Lock()
-    _run_lock = threading.Lock()   # DirectML: one thread in Run at a time, across every model
+    _run_lock = GPU_LOCK           # DirectML: one thread in Run at a time, across every model
 
     @classmethod
     def get(cls, onnx_dir: str | Path, providers: list[str] | None = None) -> "ExpressModel":
@@ -307,6 +325,7 @@ class ExpressModel:
             c["whisper_mel_filters"], c["mel_basis"], c["kaldi_mel_banks"])
         self.providers = _providers(providers)
         self._sets: dict[Geometry, list] = {}       # geometry -> [sessions, refcount]
+        self._spare: dict[Geometry, dict] = {}      # released sets kept warm (oldest first)
         self._whisper: dict[int, list] = {}         # whisper_frames -> [session, refcount]
         self._sets_lock = threading.Lock()
 
@@ -335,15 +354,16 @@ class ExpressModel:
         with self._sets_lock:
             entry = self._whisper.get(WHISPER_FRAMES)
         whisper = entry[0] if entry else open_session(self.dir / "whisper_encoder.onnx", self.providers)
+        tmp = [] if entry else [whisper]
         hidden = self.run(whisper, {"input_features": whisper_log_mel_window(w16, self.whisper_filters)})
         del whisper
         content = hidden[:, : len(w16) // 320 + 1]
-        lr = open_session(self.dir / "length_regulator.onnx", self.providers)
-        cond = self.run(lr, {"content": content, "ylens": np.array([mel.shape[2]])})
-        del lr
+        tmp.append(open_session(self.dir / "length_regulator.onnx", self.providers))
+        cond = self.run(tmp[-1], {"content": content, "ylens": np.array([mel.shape[2]])})
         fb = F.kaldi_fbank(w16, self.kaldi_banks)
-        camp = open_session(self.dir / "campplus.onnx", ["CPUExecutionProvider"])  # tiny; one call
-        style = self.run(camp, {"fbank": (fb - fb.mean(axis=0, keepdims=True))[None]})
+        tmp.append(open_session(self.dir / "campplus.onnx", ["CPUExecutionProvider"]))  # tiny; one call
+        style = self.run(tmp[-1], {"fbank": (fb - fb.mean(axis=0, keepdims=True))[None]})
+        free_sessions(tmp)
         return cond, mel, style
 
     # -- static sessions ------------------------------------------------------------------------
@@ -353,6 +373,10 @@ class ExpressModel:
             if geo in self._sets:
                 self._sets[geo][1] += 1
                 return self._sets[geo][0]
+            if geo in self._spare:  # released a moment ago: reopen without compiling anything
+                sess = self._spare.pop(geo)
+                self._sets[geo] = [sess, 1]  # (a spare set still holds its Whisper reference)
+                return sess
             wf = geo.whisper_frames
             if wf in self._whisper:
                 self._whisper[wf][1] += 1
@@ -390,13 +414,20 @@ class ExpressModel:
             if entry is None:
                 return
             entry[1] -= 1
-            if entry[1] <= 0:
-                del self._sets[geo]
-                w = self._whisper.get(geo.whisper_frames)
+            if entry[1] > 0:
+                return
+            del self._sets[geo]
+            self._spare[geo] = entry[0]   # keep it warm; drop the oldest beyond SPARE_SETS
+            dropped = []
+            while len(self._spare) > SPARE_SETS:
+                old_geo = next(iter(self._spare))
+                dropped.append(self._spare.pop(old_geo))
+                w = self._whisper.get(old_geo.whisper_frames)
                 if w is not None:
                     w[1] -= 1
                     if w[1] <= 0:
-                        del self._whisper[geo.whisper_frames]
+                        dropped.append(self._whisper.pop(old_geo.whisper_frames))
+        free_sessions(*dropped)
 
     # -- one block ------------------------------------------------------------------------------
     def convert(self, sess: dict, geo: Geometry, w16_window: np.ndarray, prompt, steps: int,
@@ -498,6 +529,7 @@ class ExpressStreamer:
         self.timings: dict[str, float] = {}
         self._prev_loud = False
         self.last_infer_ms = 0.0
+        self.avg_infer_ms = 0.0
         self.geo = self._geometry(prompt_mel=1)
         self._reset_buffers()
         if cfg.reference:
@@ -555,8 +587,9 @@ class ExpressStreamer:
         m, g = self.m, self.geo
         if self.sess is None:
             raise RuntimeError("this voice was closed")
-        wave = m.convert(self.sess, g, self.input_wav_res, self.prompt, self.cfg.diffusion_steps,
-                         self.cfg.inference_cfg_rate, self.rng, self.timings)
+        with GPU_LOCK:  # one block is one uninterrupted GPU job (device OrtValues included)
+            wave = m.convert(self.sess, g, self.input_wav_res, self.prompt, self.cfg.diffusion_steps,
+                             self.cfg.inference_cfg_rate, self.rng, self.timings)
         out_len, tail = g.return_length * m.sr // 50, g.skip_tail * m.sr // 50
         wave = F.resample(wave[-out_len - tail: -tail], m.sr, self.sr)
         need = g.return_length * self.zc
@@ -574,9 +607,12 @@ class ExpressStreamer:
         loud = 20 * np.log10(float(np.sqrt(np.mean(np.square(block, dtype=np.float64)))) + 1e-9) \
             > self.cfg.silence_threshold_db
         t0 = time.perf_counter()
-        infer = self._infer() if (loud or self._prev_loud) else np.zeros(self.return_length * zc, np.float32)
+        ran = loud or self._prev_loud
+        infer = self._infer() if ran else np.zeros(self.return_length * zc, np.float32)
         self._prev_loud = loud
         self.last_infer_ms = (time.perf_counter() - t0) * 1000
+        if ran:  # GPU time per converted block, smoothed (shown in the app)
+            self.avg_infer_ms += 0.2 * (self.last_infer_ms - self.avg_infer_ms) if self.avg_infer_ms else self.last_infer_ms
         sb, ss = self.sola_buffer_frame, self.sola_search_frame
         conv_in = infer[: sb + ss]
         num = np.correlate(conv_in, self.sola_buffer, "valid")

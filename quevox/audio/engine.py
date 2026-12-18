@@ -160,7 +160,7 @@ class _MonitorFifo:
 class AudioEngine:
     def __init__(self, input_device=None, output_device=None, monitor_device=None,
                  samplerate: int = 48000, blocksize: int = 512, hostapi: str | None = None,
-                 gpu_priority: str = "realtime"):
+                 gpu_priority: str = "normal"):
         self.hostapi = hostapi or default_hostapi()
         self.gpu_priority = gpu_priority
         self.priority: dict = {}

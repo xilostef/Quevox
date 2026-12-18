@@ -6,11 +6,10 @@ let api = null;
 
 const state = {
   voices: [], settings: {}, current: null, detail: null, filter: 'All', query: '',
-  snap: {}, peaks: { in: -120, out: -120 }, toneTimer: null, reference: null, view: 'voices',
+  snap: {}, toneTimer: null, reference: null, view: 'voices',
+  hist: { in: [], out: [] },   // level history for the scope, newest last (dB)
 };
-// Hue per category, so every card has its own colour.
-const HUE = { 'My voices': 300, AI: 250, Pitch: 160, Gender: 330, Monster: 0, Robot: 195, Space: 225, Device: 35, Fun: 50, Music: 280, FX: 270, Utility: 210 };
-const hue = v => HUE[v?.category] ?? 200;
+const HIST = 150;             // polls kept (~12 s at 80 ms)
 
 // ------------------------------------------------------------------ boot
 window.addEventListener('pywebviewready', boot);
@@ -24,63 +23,83 @@ async function boot() {
   const d = await api.init();
   Object.assign(state, { voices: d.voices, settings: d.settings, current: d.current, detail: d.detail });
   $('#about-version').textContent = `v${d.version}`;
-  renderChips(); renderVoices(); renderInspector(); renderSounds(d.sounds); renderSettings(); renderAiPack(d.ai_pack);
-  if (['soundboard', 'settings'].includes(location.hash.slice(1))) showView(location.hash.slice(1));
-  if (d.first_run_cable) toast('Welcome to Quévox! Set up the virtual microphone so apps can hear your new voice.', 'info', 9000);
+  renderTabs(); renderVoices(); renderPanel(); renderSounds(d.sounds); renderSettings(); renderAiPack(d.ai_pack);
+  const v = location.hash.slice(1);
+  if (['soundboard', 'settings'].includes(v)) showView(v);
+  if (d.first_run_cable) toast('Set up the virtual microphone so other apps can hear your voice.', 'info', 9000);
   loop();
 }
 
 // ------------------------------------------------------------------ polling
 async function loop() {
   try { applySnap(await api.poll()); } catch (e) { /* window closing */ }
-  setTimeout(loop, 80);
+  setTimeout(loop, document.hidden ? 1000 : 80);  // in the tray: barely poll
 }
-
-function db2pct(db) { return Math.max(0, Math.min(100, (db + 60) / 60 * 100)); }
 
 function applySnap(s) {
   const prev = state.snap; state.snap = s;
-  // power + toggles
   const p = $('#power'); p.classList.toggle('on', s.voice_enabled); p.setAttribute('aria-pressed', s.voice_enabled);
-  $('#power-state').textContent = s.voice_enabled ? 'On' : 'Off';
+  $('#power-label').textContent = s.voice_enabled ? 'Voice on' : 'Voice off';
   $('#t-hear').checked = s.hear_myself; $('#t-mute').checked = s.mic_muted;
-  // meters with peak hold
+
   for (const [k, db] of [['in', s.input_db], ['out', s.output_db]]) {
-    state.peaks[k] = Math.max(db, state.peaks[k] - 1.2);
-    const f = $(`#m-${k}`); f.style.width = db2pct(db) + '%'; f.classList.toggle('hot', db > -3);
-    $(`#p-${k}`).style.left = `calc(${db2pct(state.peaks[k])}% - 2px)`;
+    const h = state.hist[k]; h.push(db); if (h.length > HIST) h.shift();
   }
-  // latency / engine
-  $('#lat-ms').textContent = s.latency_ms == null ? '—' : s.latency_ms;
-  $('#lat-engine').textContent = s.engine || (s.running ? '' : 'Audio stopped');
-  $('#lat-note').textContent = s.tuned_note || '';
-  const pill = $('#lat-pill');
-  pill.classList.toggle('warn', !s.running);
-  $('#lat-pill-text').textContent = !s.running ? 'Audio stopped' : s.latency_ms == null ? 'Live' : `Live · ${s.latency_ms} ms`;
+  if (!document.hidden) drawScope();  // only when new levels arrive: no 60 fps redraws next to a game
+  $('#lat-ms').textContent = s.latency_ms ?? '—';
+  $('#fig-gpu').textContent = s.gpu_pct == null ? '—' : `${s.gpu_pct}%`;
+  $('#fig-block').textContent = s.block_ms ?? '—';
+  const note = s.tuned_note || ''; $('#lat-note').textContent = note; $('#lat-note').classList.toggle('hidden', !note);
+
+  const st = $('.state'); st.classList.toggle('live', s.running); st.classList.toggle('off', !s.running);
+  $('#state-text').textContent = !s.running ? 'Audio stopped' : s.engine || 'Running';
   $('#route-mic').textContent = s.output?.app_mic || s.output?.device || 'No virtual microphone';
   $('#status').textContent = s.status || '';
-  $('#status-dot').classList.toggle('off', !s.running);
-  // current voice changed from Python (hotkey, fallback to Clean)
+
   if (s.current !== state.current) { state.current = s.current; markActive(); refreshDetail(); }
-  // loading
   $('#loading').classList.toggle('hidden', !s.loading);
-  $('#loading-name').textContent = s.loading ? `Loading ${s.loading}` : '';
-  // banner
+  $('#loading-name').textContent = s.loading ? `Loading ${s.loading} on the GPU…` : '';
+
   const b = s.banner; $('#banner').classList.toggle('hidden', !b);
   if (b && JSON.stringify(b) !== JSON.stringify(prev.banner)) {
     $('#banner-text').textContent = b.text; $('#banner-btn').textContent = b.label; $('#banner-btn').dataset.action = b.action;
   }
-  // download
   const dl = s.download; $('#dlbar').classList.toggle('hidden', !dl);
   if (dl) {
-    const pct = dl.total ? dl.done / dl.total * 100 : 0;
-    $('#dl-fill').style.width = pct + '%';
+    $('#dl-fill').style.width = (dl.total ? dl.done / dl.total * 100 : 0) + '%';
     $('#dl-text').textContent = `${(dl.done / 1e6).toFixed(0)} / ${(dl.total / 1e6).toFixed(0)} MB`;
   }
   if (prev.download && !dl) refreshVoices();
-  // recording
   if (s.recording) updateRecording(s.recording);
   for (const t of s.toasts || []) toast(t.text, t.kind);
+}
+
+// ------------------------------------------------------------------ scope: level history of mic and voice
+function drawScope() {
+  const c = $('#scope'), dpr = devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const mid = h / 2 + 8, amp = h / 2 - 16, step = w / (HIST - 1);
+  const lvl = db => Math.max(0, Math.min(1, (db + 60) / 54));
+  g.strokeStyle = '#ffffff10'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, mid + .5); g.lineTo(w, mid + .5); g.stroke();
+  const draw = (hist, color, fill) => {
+    const n = hist.length; if (n < 2) return;
+    const x0 = w - (n - 1) * step;
+    g.beginPath();
+    hist.forEach((db, i) => { const x = x0 + i * step, y = mid - lvl(db) * amp; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    for (let i = n - 1; i >= 0; i--) g.lineTo(x0 + i * step, mid + lvl(hist[i]) * amp * .5);
+    g.closePath();
+    g.fillStyle = fill; g.fill();
+    g.beginPath();
+    hist.forEach((db, i) => { const x = x0 + i * step, y = mid - lvl(db) * amp; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.strokeStyle = color; g.lineWidth = 1.5; g.stroke();
+  };
+  draw(state.hist.in, '#6b6b69', '#ffffff08');
+  draw(state.hist.out, '#b8f5d0', '#b8f5d018');
 }
 
 // ------------------------------------------------------------------ voices
@@ -90,74 +109,81 @@ function filtered() {
     (!q || `${v.name} ${v.description} ${v.category}`.toLowerCase().includes(q)));
 }
 
-function renderChips() {
+function renderTabs() {
   const counts = {};
   state.voices.forEach(v => counts[v.category] = (counts[v.category] || 0) + 1);
   const cats = ['All', ...Object.keys(counts)];
   if (!cats.includes(state.filter)) state.filter = 'All';
-  $('#chips').innerHTML = cats.map(c => `<button class="chip${c === state.filter ? ' active' : ''}" data-cat="${esc(c)}">${esc(c)}<span class="n">${c === 'All' ? state.voices.length : counts[c]}</span></button>`).join('');
-  $('#voices-sub').textContent = `${state.voices.length} voices, switched live while you talk`;
+  $('#chips').innerHTML = cats.map(c => `<button class="tab${c === state.filter ? ' on' : ''}" data-cat="${esc(c)}">${esc(c)}<span class="n">${c === 'All' ? state.voices.length : counts[c]}</span></button>`).join('');
 }
 
 function renderVoices() {
   const list = filtered();
-  $('#voice-grid').innerHTML = list.length ? list.map((v, i) => `
-    <button class="card-v${v.key === state.current ? ' active' : ''}" data-key="${esc(v.key)}" style="--h:${hue(v)};animation-delay:${Math.min(i, 24) * 18}ms" title="${esc(v.description)}">
-      <span class="badges">${v.needs_download ? '<span class="badge dl">GET</span>' : ''}${v.ai ? '<span class="badge ai">AI</span>' : ''}</span>
-      <span class="vi">${svg(v.icon, 22)}</span>
-      <span><span class="vn">${esc(v.name)}</span><br><span class="vc">${esc(v.category)}</span></span>
-      <span class="live"><i></i><i></i><i></i><i></i></span>
+  $('#voice-grid').innerHTML = list.length ? list.map(v => `
+    <button class="v${v.key === state.current ? ' on' : ''}" data-key="${esc(v.key)}" title="${esc(v.description)}">
+      <span data-ic>${svg(v.icon, 18)}</span>
+      <span><b>${esc(v.name)}</b><small>${esc(v.category)}</small></span>
+      ${v.needs_download ? '<span class="tag get">Get</span>' : v.ai ? '<span class="tag">AI</span>' : '<span></span>'}
     </button>`).join('')
     : `<div class="empty">No voice matches “${esc(state.query)}”.</div>`;
 }
 
-function markActive() {
-  $$('.card-v').forEach(c => c.classList.toggle('active', c.dataset.key === state.current));
-}
+function markActive() { $$('.v').forEach(c => c.classList.toggle('on', c.dataset.key === state.current)); }
 
 async function selectVoice(key) {
   state.current = key; markActive();
   state.detail = await api.select_voice(key);
-  renderInspector();
+  renderPanel();
 }
 
 async function refreshDetail() {
   state.detail = state.current ? await api.detail(state.current) : null;
-  renderInspector();
+  renderPanel();
 }
 
 async function refreshVoices() {
   state.voices = await api.voices();
-  renderChips(); renderVoices();
+  renderTabs(); renderVoices();
 }
 
-function renderInspector() {
+function renderPanel() {
   const v = state.voices.find(x => x.key === state.current);
-  const ic = $('#ins-icon'); ic.style.setProperty('--h', hue(v)); ic.innerHTML = svg(v?.icon || 'wave', 28);
   $('#ins-cat').textContent = v ? v.category + (v.ai ? ' · AI voice' : '') : 'No voice';
   $('#ins-name').textContent = v?.name || 'Pick a voice';
-  $('#ins-desc').textContent = v?.description || 'Choose a voice from the grid to start.';
+  $('#ins-desc').textContent = v?.description || 'Choose a voice to start.';
   $('#ai-box').classList.toggle('hidden', !v?.ai);
   $('#delete-voice').classList.toggle('hidden', !v?.user);
   if (!v?.ai) return;
   const s = state.settings, d = state.detail || { pitch: 0, formant: 0 };
-  $('#seg-latency').innerHTML = s.latency_modes.map(m => `<button data-lat="${m.key}" class="${m.key === s.ai_latency ? 'active' : ''}" title="${m.block_ms} ms blocks">${m.label}</button>`).join('');
+  $('#seg-perf').innerHTML = s.profiles.map(m => `<button data-perf="${m.key}" class="${m.key === s.ai_profile ? 'on' : ''}">${m.label}</button>`).join('');
+  $('#perf-hint').textContent = s.profiles.find(m => m.key === s.ai_profile)?.hint || '';
+  // the profile bounds the latency mode and step count: show what is really used
+  const prof = s.profiles.find(m => m.key === s.ai_profile) || {};
+  const floor = prof.min_block_ms || 0;
+  $('#seg-latency').innerHTML = s.latency_modes.map(m => {
+    const used = m.key === s.ai_latency, capped = m.block_ms < floor;
+    return `<button data-lat="${m.key}" class="${used ? 'on' : ''}${capped ? ' capped' : ''}" title="${capped ? `${prof.label} uses at least ${floor} ms blocks` : `${m.block_ms} ms blocks`}">${m.label}</button>`;
+  }).join('');
   const mode = s.latency_modes.find(m => m.key === s.ai_latency);
-  $('#lat-hint').textContent = mode ? `${mode.block_ms} ms blocks` : '';
-  setRange('#steps', s.diffusion_steps); $('#steps-val').textContent = `${s.diffusion_steps} steps`;
+  const block = Math.max(mode?.block_ms || 0, floor);
+  $('#lat-hint').textContent = mode ? (block > mode.block_ms ? `${block} ms blocks in ${prof.label}` : `${block} ms blocks`) : '';
+  setRange('#steps', s.diffusion_steps); stepsLabel();
   setRange('#pitch', d.pitch); setRange('#formant', d.formant);
   toneLabels();
 }
 
-function setRange(sel, value) {
-  const el = $(sel); el.value = value; paintRange(el);
+function stepsLabel() {
+  const s = state.settings, v = +$('#steps').value;
+  const max = (s.profiles.find(m => m.key === s.ai_profile) || {}).max_steps;
+  $('#steps-val').textContent = max && v > max ? `${max} steps in ${s.profiles.find(m => m.key === s.ai_profile).label}` : `${v} steps`;
 }
 
+function setRange(sel, value) { const el = $(sel); el.value = value; paintRange(el); }
+
 function paintRange(el) {
-  const min = +el.min, max = +el.max, v = +el.value, pct = (v - min) / (max - min) * 100;
-  if (el.classList.contains('center')) {
-    el.style.setProperty('--lo', Math.min(pct, 50) + '%'); el.style.setProperty('--hi', Math.max(pct, 50) + '%');
-  } else el.style.setProperty('--p', pct + '%');
+  const min = +el.min, max = +el.max, pct = (+el.value - min) / (max - min) * 100;
+  if (el.classList.contains('mid')) { el.style.setProperty('--lo', Math.min(pct, 50) + '%'); el.style.setProperty('--hi', Math.max(pct, 50) + '%'); }
+  else el.style.setProperty('--p', pct + '%');
 }
 
 function toneLabels() {
@@ -173,48 +199,40 @@ function sendTone(save) {
 
 // ------------------------------------------------------------------ soundboard
 function renderSounds(list) {
-  const pads = $('#pads');
   const dir = state.settings.soundboard_dir;
-  $('#sb-sub').textContent = dir ? `${list.length} sounds from ${dir}` : 'Pick a folder of sounds (wav, flac, ogg, mp3). They mix straight into your mic.';
-  pads.innerHTML = list.length ? list.map((s, i) => `
-    <button class="pad" data-path="${esc(s.path)}" style="--h:${(i * 47) % 360};animation-delay:${Math.min(i, 30) * 15}ms">
-      <span class="pi">${svg('play', 14)}</span><b>${esc(s.name)}</b></button>`).join('')
+  $('#sb-sub').textContent = dir ? `${list.length} sounds from ${dir}` : 'Choose a folder of wav, flac, ogg or mp3 files. They play straight into your mic.';
+  $('#pads').innerHTML = list.length ? list.map((s, i) => `
+    <button class="pad" data-path="${esc(s.path)}"><small>${String(i + 1).padStart(2, '0')}</small><b>${esc(s.name)}</b></button>`).join('')
     : `<div class="empty">${dir ? 'No sounds in this folder.' : 'No folder chosen yet.'}</div>`;
 }
 
 // ------------------------------------------------------------------ settings
 async function renderSettings() {
   const s = state.settings, d = await api.devices();
-  const opts = (list, cur, extra) => [...extra, ...list].map(([v, l]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
-  const pair = l => l.map(n => [n, n]);
-  $('#s-input').innerHTML = opts(pair(d.inputs), s.input_device, [['', 'System default']]);
-  $('#s-output').innerHTML = opts(pair(d.outputs), s.output_device, [['virtual', 'virtual (recommended)']]);
-  $('#s-monitor').innerHTML = opts(pair(d.outputs), s.monitor_device, [['', 'System default']]);
+  const opts = (list, cur, extra) => [...extra, ...list.map(n => [n, n])].map(([v, l]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  $('#s-input').innerHTML = opts(d.inputs, s.input_device, [['', 'System default']]);
+  $('#s-output').innerHTML = opts(d.outputs, s.output_device, [['virtual', 'Virtual microphone (recommended)']]);
+  $('#s-monitor').innerHTML = opts(d.outputs, s.monitor_device, [['', 'System default']]);
   for (const k of ['input_gain_db', 'output_gain_db', 'monitor_gain_db']) { setRange(`#s-${k}`, s[k]); gainLabel(k); }
   $('#s-gpu_priority').value = s.gpu_priority;
   for (const k of ['autostart', 'start_minimized', 'close_to_tray']) $(`#s-${k}`).checked = !!s[k];
   $('#s-autostart').disabled = s.packaged;
   $('#cables').innerHTML = d.cables.length
-    ? d.cables.map(c => `<div class="cable-row"><span class="dot"></span><div><b>${esc(c.label)}</b><br><small>Apps pick the mic “${esc(c.capture)}”</small></div></div>`).join('')
-    : '<div class="cable-row" style="color:var(--warn)">No virtual microphone installed.</div>';
-  const names = { toggle_voice: 'Voice changer on/off', toggle_hear_myself: 'Hear myself', toggle_mute: 'Mute mic', stop_sounds: 'Stop sounds' };
+    ? d.cables.map(c => `<div class="item"><i></i><div>${esc(c.label)}<small>Apps pick the mic “${esc(c.capture)}”</small></div></div>`).join('')
+    : '<div class="item bad"><i></i>No virtual microphone installed</div>';
+  const names = { toggle_voice: 'Voice on / off', toggle_hear_myself: 'Hear myself', toggle_mute: 'Mute mic', stop_sounds: 'Stop sounds' };
   $('#hotkeys').innerHTML = Object.entries(s.hotkeys).map(([k, v]) => `
     <div class="hk"><span>${names[k] || k}</span><input data-hk="${k}" value="${esc(v)}" spellcheck="false" placeholder="none">
     ${s.hotkey_errors[k] ? `<div class="err">${esc(s.hotkey_errors[k])}</div>` : ''}</div>`).join('');
 }
 
-function gainLabel(k) {
-  const v = +$(`#s-${k}`).value; $(`#v-${k}`).textContent = (v > 0 ? '+' : '') + v.toFixed(1) + ' dB';
-}
+function gainLabel(k) { const v = +$(`#s-${k}`).value; $(`#v-${k}`).textContent = (v > 0 ? '+' : '') + v.toFixed(1) + ' dB'; }
 
 function renderAiPack(installed) {
   $('#ai-pack').innerHTML = installed
-    ? '<div class="cable-row"><span class="dot"></span><div><b>AI voice pack installed</b><br><small>Whisper-small + BigVGAN, ONNX/DirectML</small></div></div>'
-    : '<div class="cable-row" style="color:var(--warn)">AI voice pack not installed (about 1 GB).</div><button class="btn small" id="get-pack"><span data-icon="download"></span>Download AI voices</button>';
-  icon($('#ai-pack'));
+    ? '<div class="item"><i></i><div>AI voice pack installed<small>Whisper-small, DiT, BigVGAN on ONNX Runtime + DirectML</small></div></div>'
+    : '<div class="item bad"><i></i>AI voice pack not installed (820 MB)</div><div class="acts wrap"><button class="btn sm" id="get-pack">Download AI voices</button></div>';
   $('#get-pack')?.addEventListener('click', () => api.download_ai_pack());
-  const facts = [['Engine', 'Express'], ['GPU', 'DirectML']];
-  $('#engine-facts').innerHTML = facts.map(([k, v]) => `<div class="fact"><small>${k}</small><b>${v}</b></div>`).join('');
 }
 
 async function saveSettings() {
@@ -241,17 +259,17 @@ function openNew() {
   setTimeout(() => $('#nv-name').focus(), 50);
 }
 
-function setRefStatus(text, cls) { const el = $('#nv-status'); el.textContent = text; el.className = 'ref-status ' + cls; }
+function setRefStatus(text, cls) { const el = $('#nv-status'); el.textContent = text; el.className = 'ref-s ' + cls; }
 
 function updateRecording(r) {
   const btn = $('#nv-rec'), ring = $('#nv-ring');
   if (r.left > 0) {
-    btn.classList.add('rec'); ring.style.setProperty('--p', (10 - r.left + 1) * 10);
+    btn.classList.add('rec'); ring.style.setProperty('--p', (11 - r.left) * 10);
     $('#nv-rec-label').textContent = `Recording… ${r.left}s`;
     setRefStatus('Speak naturally, in the voice you want to clone.', '');
   } else {
     btn.classList.remove('rec'); ring.style.setProperty('--p', 0); $('#nv-rec-label').textContent = 'Record 10 s';
-    if (r.path && r.path !== state.reference) { state.reference = r.path; setRefStatus('Recorded 10 seconds ✓', 'ok'); }
+    if (r.path && r.path !== state.reference) { state.reference = r.path; setRefStatus('Recorded 10 seconds', 'ok'); }
     if (r.error) setRefStatus(`Recording failed: ${r.error}`, 'err');
   }
 }
@@ -266,8 +284,8 @@ async function createVoice() {
   if (!r.ok) return setRefStatus(r.error, 'err');
   $('#m-new').classList.add('hidden');
   Object.assign(state, { voices: r.voices, current: r.key, detail: r.detail, filter: 'All' });
-  renderChips(); renderVoices(); renderInspector();
-  toast(`Created “${name}”. Loading it on the GPU…`);
+  renderTabs(); renderVoices(); renderPanel();
+  toast(`Created ${name}. Loading it on the GPU…`);
 }
 
 function confirmDialog(title, text) {
@@ -280,19 +298,19 @@ function confirmDialog(title, text) {
   });
 }
 
-// ------------------------------------------------------------------ toasts
 function toast(text, kind = 'info', ms = 4500) {
   const el = document.createElement('div');
   el.className = `toast ${kind}`; el.textContent = text;
   $('#toasts').appendChild(el);
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, kind === 'error' ? ms * 2 : ms);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, kind === 'error' ? ms * 2 : ms);
 }
 
 // ------------------------------------------------------------------ events
 function showView(name) {
   state.view = name;
-  $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === name));
+  $$('.nav-i').forEach(n => n.classList.toggle('on', n.dataset.view === name));
   $$('.view').forEach(v => v.classList.toggle('hidden', v.id !== `view-${name}`));
+  $('#search-box').classList.toggle('hidden', name !== 'voices');
   if (name === 'settings') api.settings().then(s => { state.settings = s; renderSettings(); });
 }
 
@@ -300,20 +318,24 @@ function wire() {
   $('#power').onclick = () => api.set_toggle('voice_enabled', !state.snap.voice_enabled);
   $('#t-hear').onchange = e => api.set_toggle('hear_myself', e.target.checked);
   $('#t-mute').onchange = e => api.set_toggle('mic_muted', e.target.checked);
-  $$('.nav-item').forEach(n => n.onclick = () => showView(n.dataset.view));
+  $$('.nav-i').forEach(n => n.onclick = () => showView(n.dataset.view));
 
   $('#search').oninput = e => { state.query = e.target.value; renderVoices(); };
   $('#chips').onclick = e => {
-    const c = e.target.closest('.chip'); if (!c) return;
-    state.filter = c.dataset.cat; $$('.chip').forEach(x => x.classList.toggle('active', x === c)); renderVoices();
+    const c = e.target.closest('.tab'); if (!c) return;
+    state.filter = c.dataset.cat; $$('.tab').forEach(x => x.classList.toggle('on', x === c)); renderVoices();
   };
-  $('#voice-grid').onclick = e => { const c = e.target.closest('.card-v'); if (c) selectVoice(c.dataset.key); };
+  $('#voice-grid').onclick = e => { const c = e.target.closest('.v'); if (c) selectVoice(c.dataset.key); };
 
-  $('#seg-latency').onclick = e => {
-    const b = e.target.closest('[data-lat]'); if (!b) return;
-    state.settings.ai_latency = b.dataset.lat; api.set_latency(b.dataset.lat); renderInspector();
+  $('#seg-perf').onclick = e => {
+    const b = e.target.closest('[data-perf]'); if (!b || b.dataset.perf === state.settings.ai_profile) return;
+    state.settings.ai_profile = b.dataset.perf; api.set_profile(b.dataset.perf); renderPanel();
   };
-  $('#steps').oninput = e => { paintRange(e.target); $('#steps-val').textContent = `${e.target.value} steps`; };
+  $('#seg-latency').onclick = e => {
+    const b = e.target.closest('[data-lat]'); if (!b || b.dataset.lat === state.settings.ai_latency) return;
+    state.settings.ai_latency = b.dataset.lat; api.set_latency(b.dataset.lat); renderPanel();
+  };
+  $('#steps').oninput = e => { paintRange(e.target); stepsLabel(); };
   $('#steps').onchange = e => { state.settings.diffusion_steps = +e.target.value; api.set_steps(+e.target.value); };
   for (const id of ['#pitch', '#formant']) {
     $(id).oninput = e => {
@@ -325,15 +347,15 @@ function wire() {
   $('#tone-reset').onclick = () => { setRange('#pitch', 0); setRange('#formant', 0); toneLabels(); sendTone(true); };
   $('#delete-voice').onclick = async () => {
     const v = state.voices.find(x => x.key === state.current); if (!v) return;
-    if (!await confirmDialog(`Delete “${v.name}”?`, 'This removes the voice and its reference recording.')) return;
+    if (!await confirmDialog(`Delete ${v.name}?`, 'This removes the voice and its reference recording.')) return;
     state.voices = await api.delete_voice(v.key);
-    renderChips(); renderVoices();
+    renderTabs(); renderVoices();
   };
 
   $('#new-voice').onclick = openNew;
   $('#nv-file').onclick = async () => {
     const p = await api.pick_reference();
-    if (p) { state.reference = p; setRefStatus(`Using ${p.split(/[\\/]/).pop()} ✓`, 'ok'); }
+    if (p) { state.reference = p; setRefStatus(`Using ${p.split(/[\\/]/).pop()}`, 'ok'); }
   };
   $('#nv-rec').onclick = () => api.record();
   $('#nv-create').onclick = createVoice;
@@ -375,6 +397,6 @@ function wire() {
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') $$('.modal').forEach(m => m.classList.add('hidden'));
-    if (e.ctrlKey && e.key === 'f' && state.view === 'voices') { e.preventDefault(); $('#search').focus(); }
+    if (e.ctrlKey && e.key.toLowerCase() === 'f' && state.view === 'voices') { e.preventDefault(); $('#search').focus(); }
   });
 }

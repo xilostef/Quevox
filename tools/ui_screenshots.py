@@ -43,8 +43,9 @@ def main():
     import webview
     server = subprocess.Popen([sys.executable, str(ROOT / "tools" / "ui_preview.py"), "--port", str(PORT)])
     time.sleep(3)
+    # off-screen and unfocused: rendering screenshots never pops a window over a game
     w = webview.create_window("Quévox", f"http://127.0.0.1:{PORT}/", width=1280, height=800, resizable=False,
-                              background_color="#0B0D13")
+                              background_color="#0c0c0d", x=-4000, y=-4000, focus=False)
 
     def run():
         try:

@@ -19,9 +19,9 @@ from .. import __version__, winsys
 from ..audio.cable import find_cables, install_vbcable, is_cable_capture, is_cable_playback
 from ..audio.engine import AudioEngine, NoVirtualCable, default_device_name, default_hostapi, list_devices
 from ..paths import PACKAGED, VBCABLE_PAGE
-from ..presets import (DEFAULT_LATENCY, LATENCY, NEEDS_DOWNLOAD, build_processor, create_ai_voice,
-                       delete_user_voice, is_ai, is_express, latency_overrides, list_presets,
-                       unavailable_reason)
+from ..presets import (DEFAULT_LATENCY, DEFAULT_PROFILE, LATENCY, NEEDS_DOWNLOAD, PROFILE_LABELS, PROFILES,
+                       build_processor, create_ai_voice, delete_user_voice, is_ai, is_express,
+                       ai_overrides, list_presets, unavailable_reason)
 from ..settings import Settings
 
 SR = 48000
@@ -166,6 +166,7 @@ class Controller:
             "recording": self.recording,
             "latency_ms": latency,
             "engine": self._engine_label(proc),
+            **self._gpu_figures(proc),
             "tuned_note": getattr(proc, "tuned_note", "") if proc else "",
             "output": self._output_label(),
             "toasts": toasts,
@@ -181,6 +182,14 @@ class Controller:
         if is_ai(getattr(proc, "spec", {}) or {}):
             return "Classic AI engine"
         return "Effect chain"
+
+    def _gpu_figures(self, proc) -> dict:
+        """Share of GPU time the voice takes while you talk, and its block size."""
+        if proc is None or not getattr(proc, "express", False):
+            return {"gpu_pct": None, "block_ms": None}
+        ms = getattr(proc.streamer, "avg_infer_ms", 0.0) or proc.streamer.last_infer_ms
+        block = proc.block_time
+        return {"gpu_pct": round(100 * ms / 1000 / block) if ms else None, "block_ms": round(1000 * block)}
 
     def _output_label(self) -> dict:
         if not self.engine:
@@ -213,6 +222,10 @@ class Controller:
             "ai_latency": s.ai_latency if s.ai_latency in LATENCY else DEFAULT_LATENCY,
             "latency_modes": [{"key": k, "label": LATENCY_LABELS[k], "block_ms": round(v[0] * 1000)}
                               for k, v in LATENCY.items()],
+            "ai_profile": s.ai_profile if s.ai_profile in PROFILES else DEFAULT_PROFILE,
+            "profiles": [{"key": k, "label": PROFILE_LABELS[k][0], "hint": PROFILE_LABELS[k][1],
+                          "min_block_ms": round(1000 * p.get("min_block", 0)), "max_steps": p.get("max_steps")}
+                         for k, p in PROFILES.items()],
             "ai_tone": s.ai_tone, "soundboard_dir": s.soundboard_dir,
             "input_device": s.input_device, "output_device": s.output_device, "monitor_device": s.monitor_device,
             "input_gain_db": s.input_gain_db, "output_gain_db": s.output_gain_db, "monitor_gain_db": s.monitor_gain_db,
@@ -265,14 +278,13 @@ class Controller:
             return
         self.loading = spec.get("name")
         self.status = f"Loading {spec.get('name')}…"
-        steps, level = int(self.s.diffusion_steps), self.s.ai_latency
+        steps, level, profile = int(self.s.diffusion_steps), self.s.ai_latency, self.s.ai_profile
         pitch, formant = self._tone_for(self.current_key, spec)
 
         def run():
             try:
-                proc = build_processor(spec, SR, diffusion_steps=steps, ai_mode="threaded",
-                                       pitch_semitones=pitch, formant_semitones=formant,
-                                       **latency_overrides(spec, level))
+                proc = build_processor(spec, SR, ai_mode="threaded", pitch_semitones=pitch,
+                                       formant_semitones=formant, **ai_overrides(spec, level, profile, steps))
                 proc.warmup()
                 if token == self._load_token:
                     self._apply_processor(proc)
@@ -325,6 +337,12 @@ class Controller:
     def set_latency(self, level: str):
         if level in LATENCY and level != self.s.ai_latency:
             self.s.ai_latency = level
+            self.s.save()
+            self._reload_if_ai()
+
+    def set_profile(self, profile: str):
+        if profile in PROFILES and profile != self.s.ai_profile:
+            self.s.ai_profile = profile
             self.s.save()
             self._reload_if_ai()
 

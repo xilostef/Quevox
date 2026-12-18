@@ -23,7 +23,7 @@ MOCK = r"""
   const D = __DATA__;
   let t = 0, snap = { running: true, voice_enabled: true, hear_myself: false, mic_muted: false, current: D.current,
     status: 'In Discord, OBS and games pick the microphone “CABLE Output (VB-Audio Virtual Cable)”', banner: null,
-    loading: null, download: null, recording: null, latency_ms: 327, engine: 'Express · DirectML · 150 ms blocks',
+    loading: null, download: null, recording: null, engine: 'Express · DirectML', gpu_pct: 17, block_ms: 200, latency_ms: 478,
     tuned_note: '', output: { device: 'CABLE Input', app_mic: 'CABLE Output (VB-Audio Virtual Cable)' }, toasts: [] };
   const speak = () => { t += 0.08; const env = Math.max(0, Math.sin(t * 1.3)) * (0.6 + 0.4 * Math.sin(t * 7.1));
     return -60 + 52 * env + 4 * Math.random(); };
@@ -35,7 +35,7 @@ MOCK = r"""
     detail: k => ok({ key: k, pitch: 0, formant: 0 }),
     select_voice: k => { snap.current = k; return ok({ key: k, pitch: 0, formant: 0 }); },
     set_toggle: (n, v) => { snap[n] = v; return ok(); },
-    set_tone: () => ok(), set_steps: () => ok(), set_latency: () => ok(), set_gain: () => ok(),
+    set_tone: () => ok(), set_steps: () => ok(), set_profile: () => ok(), set_latency: () => ok(), set_gain: () => ok(),
     delete_voice: () => ok(D.voices), pick_reference: () => ok('C:\\voices\\announcer.wav'), record: () => ok(),
     create_voice: () => ok({ ok: false, error: 'preview only' }), download_ai_pack: () => ok(), cancel_download: () => ok(),
     pick_sound_dir: () => ok(D.sounds), play: () => ok(), stop_sounds: () => ok(),
@@ -67,6 +67,7 @@ def data() -> dict:
                "Wow", "Crickets", "Ding", "Gong")]
     s = c.settings()
     s["soundboard_dir"] = "C:\\sounds"
+    s.update(ai_profile="game", ai_latency="fast", diffusion_steps=6)  # the defaults, not this PC's settings
     return {"voices": voices, "settings": s, "current": c.current_key, "detail": {"key": c.current_key, "pitch": 0, "formant": 0},
             "sounds": sounds, "ai_pack": True, "version": s["version"], "first_run_cable": False,
             "devices": c.devices()}

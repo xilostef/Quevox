@@ -177,3 +177,26 @@ def test_page_references_exist():
     ids = set(re.findall(r'id="([\w-]+)"', html + js))  # the page also builds a few elements
     for sel in re.findall(r"\$\('#([\w-]+)'\)", js):
         assert sel in ids, sel
+
+
+def test_old_realtime_priority_is_migrated_to_normal(monkeypatch, tmp_path):
+    import json
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    from quevox.settings import Settings
+    Settings.path().write_text(json.dumps({"gpu_priority": "realtime"}), encoding="utf-8")
+    s = Settings.load()
+    assert s.gpu_priority == "normal" and s.settings_rev == 1
+    s.gpu_priority = "realtime"  # chosen again on purpose: kept
+    s.save()
+    assert Settings.load().gpu_priority == "realtime"
+
+
+def test_profiles_only_touch_express_voices(ctl):
+    from quevox.presets import PROFILES, load_spec, profile_overrides
+    ai = load_spec("ai-whisper-small-onnx")
+    assert profile_overrides(ai, "game")["inference_cfg_rate"] == 0.0
+    assert profile_overrides(ai, "quality") == {}
+    assert profile_overrides(load_spec("robot"), "game") == {}
+    ctl.set_profile("quality")
+    assert ctl.s.ai_profile == "quality" and ctl.settings()["ai_profile"] == "quality"
+    assert [p["key"] for p in ctl.settings()["profiles"]] == list(PROFILES)

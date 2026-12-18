@@ -22,7 +22,9 @@ class Settings:
     diffusion_steps: int = 6
     ai_smoothing: str = "off"  # presets.SMOOTHING level (classic engine; kept for old settings files)
     ai_latency: str = "fast"   # presets.LATENCY mode (express engine)
-    gpu_priority: str = "realtime"  # realtime | high | normal: GPU scheduling vs. games
+    gpu_priority: str = "normal"  # normal | high | realtime: GPU scheduling vs. games
+    ai_profile: str = "game"      # presets.PROFILES: how much GPU an AI voice may take
+    settings_rev: int = 0         # bumped when a default changes for everyone
     ai_tone: dict = field(default_factory=dict)  # AI voice key -> [pitch, formant] in semitones
     soundboard_dir: str = ""
     start_minimized: bool = False
@@ -48,6 +50,8 @@ class Settings:
         known = {f.name for f in fields(cls)}
         s = cls(**{k: v for k, v in raw.items() if k in known})
         s.hotkeys = {**cls().hotkeys, **(s.hotkeys or {})}
+        if s.settings_rev < 1:  # 0.3.x shipped REALTIME GPU priority, which made games stutter
+            s.gpu_priority, s.settings_rev = "normal", 1
         return s
 
     def save(self) -> None:

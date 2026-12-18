@@ -38,6 +38,48 @@ LATENCY = {
     "studio": (0.60, 0.30),
 }
 DEFAULT_LATENCY = "fast"
+
+# How much GPU an express AI voice may take. A game loses this share of GPU time while you
+# talk (silence isn't converted). Measured with tools/gpu_load.py (RTX 4090, share of GPU time
+# while talking / speaker similarity to the target):
+#   quality  (150 ms blocks, 6 steps, guidance, 3 s prompt, full Whisper)   40 % / 0.916
+#   balanced (no guidance pass, windowed Whisper)                          31 % / 0.918
+#   game     (+ 2 s prompt, 200 ms blocks or more, at most 4 steps)        17 % / 0.907
+# "min_block" / "max_steps" bound the latency mode and quality slider; the rest are voice-file keys.
+PROFILES = {
+    "game": {"turbo_content": True, "extra_time_ce": 1.5, "inference_cfg_rate": 0.0, "max_prompt_length": 2.0,
+             "min_block": 0.20, "max_steps": 4},
+    "balanced": {"turbo_content": True, "extra_time_ce": 2.0, "inference_cfg_rate": 0.0},
+    "quality": {},
+}
+PROFILE_LABELS = {"game": ("Game", "light on the GPU, for playing"), "balanced": ("Balanced", "more detail"),
+                  "quality": ("Quality", "full detail, for recording")}
+DEFAULT_PROFILE = "game"
+
+
+def ai_overrides(spec: dict, latency: str, profile: str, steps: int | None = None) -> dict:
+    """Everything a latency mode, performance profile and step count change for an AI voice."""
+    out = latency_overrides(spec, latency)
+    if steps is not None:
+        out["diffusion_steps"] = int(steps)
+    if not is_express(spec):
+        return out
+    p = dict(PROFILES.get(profile, PROFILES[DEFAULT_PROFILE]))
+    min_block, max_steps = p.pop("min_block", None), p.pop("max_steps", None)
+    out.update(p)
+    if min_block and out.get("block_time", 0) < min_block:
+        out["block_time"] = min_block
+    if max_steps:
+        out["diffusion_steps"] = min(int(out.get("diffusion_steps", spec.get("diffusion_steps", 6))), max_steps)
+    return out
+
+
+def profile_overrides(spec: dict, profile: str) -> dict:
+    """The voice-file keys a performance profile sets for an express AI voice (others: none)."""
+    if not is_express(spec):
+        return {}
+    return {k: v for k, v in PROFILES.get(profile, PROFILES[DEFAULT_PROFILE]).items()
+            if k not in ("min_block", "max_steps")}
 _LATENCY_TO_SMOOTHING = {"ultra": "off", "fast": "off", "balanced": "low", "smooth": "medium", "studio": "high"}
 
 

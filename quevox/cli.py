@@ -10,9 +10,9 @@ import numpy as np
 
 def _ai_overrides(a, spec: dict | None = None) -> dict:
     out = {}
-    if spec is not None and getattr(a, "latency", None):
-        from .presets import latency_overrides
-        out.update(latency_overrides(spec, a.latency))
+    if spec is not None and (getattr(a, "latency", None) or getattr(a, "profile", None)):
+        from .presets import DEFAULT_LATENCY, ai_overrides
+        out.update(ai_overrides(spec, a.latency or DEFAULT_LATENCY, a.profile or "quality"))
     if getattr(a, "classic", False):
         out["express"] = False
     out.update({k: v for k, v in {
@@ -147,7 +147,8 @@ def cmd_live(a):
         raise SystemExit(str(e))
     spec = load_spec(a.voice)
     from .winsys import boost_realtime_priority
-    boost_realtime_priority()  # before warm-up, so auto-tuning measures what the stream will get
+    from .settings import Settings
+    boost_realtime_priority({"realtime": 5, "high": 4}.get(Settings.load().gpu_priority, 0))  # before warm-up, so auto-tuning measures what the stream will get
     proc = build_processor(spec, a.sr, reference=a.reference, ai_mode=a.ai_mode, device=a.device,
                            **_ai_overrides(a, spec))
     if hasattr(proc, "warmup"):
@@ -214,6 +215,8 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--cfg-rate", type=float)
         s.add_argument("--lookahead", type=float,
                        help="AI right look-ahead in seconds (more delay, more accurate)")
+        s.add_argument("--profile", choices=["game", "balanced", "quality"],
+                       help="AI performance profile: GPU share vs detail (default: quality)")
         s.add_argument("--latency", choices=["ultra", "fast", "balanced", "smooth", "studio"],
                        help="AI latency mode (express engine); --block-time / --lookahead override it")
         s.add_argument("--classic", action="store_true",

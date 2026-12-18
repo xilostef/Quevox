@@ -27,19 +27,21 @@ The voice changer upstream lagged **1.1 s** behind you with an AI voice, and **2
 the highest quality setting. Every GPU hiccup added more delay that never went away. Quévox
 runs the same AI model with the same quality:
 
-| | upstream VoxShift | **Quévox** |
-|---|:---:|:---:|
-| AI voice delay, end to end | 1.35 s (28 dropouts) | **0.33 s** (0 dropouts) |
-| …while Rainbow Six Siege holds the GPU at 55–86 % | 145–230 ms per block | **57 ms per block** |
-| Delay after a GPU stall | grows and stays | trimmed back automatically |
-| Speaker similarity to the target | 0.916 | 0.916 |
+| | upstream VoxShift | **Quévox, Game profile** | **Quévox, Quality profile** |
+|---|:---:|:---:|:---:|
+| AI voice delay, end to end, with Rainbow Six Siege running | 1.35 s (28 dropouts) | **0.48 s** (0 dropouts) | **0.33 s** (0 dropouts) |
+| GPU time taken from the game while you talk | 45–79 % | **about 17 %**, game goes first | about 40 % |
+| Delay after a GPU stall | grows and stays | trimmed back automatically | trimmed back automatically |
+| Speaker similarity to the target | 0.916 | 0.907 | 0.916 |
 
-*RTX 4090, 6 diffusion steps, speech in → converted speech out. Details and reproduction
-steps are under [The Express engine](#the-express-engine).*
+*RTX 4090, speech in → converted speech out. **Game** (the default) runs at normal GPU priority,
+so your game's frames always come first. **Quality** with REALTIME priority is fastest, but it
+makes games stutter. Details are under [The Express engine](#the-express-engine).*
 
 ## Features
 
 - **AI voices from your own clip.** Choose a recording or record 10 s in the app. It runs Seed-VC (Whisper → diffusion transformer → BigVGAN) locally on ONNX Runtime + DirectML, on any DirectX 12 GPU.
+- **Performance profiles.** `Game` (default) uses about 17 % of the GPU while you talk and lets your game go first. `Balanced` and `Quality` add detail for streaming or recording. The voice panel shows the live delay and GPU share.
 - **Latency modes** from `Ultra` (100 ms blocks) to `Studio` (600 ms). If your GPU can't keep up, Quévox steps up a mode and tells you.
 - **Live tone controls.** Pitch and formant ("voice size") move in half-semitone steps while you talk, and each voice remembers its own settings.
 - **20 classic effects**: robot, demon, deep, chipmunk, male↔female, radio, telephone, megaphone, cave, alien, ghost, auto-tune and more, all under 100 ms.
@@ -115,7 +117,9 @@ is the real cost. Everything is in [`quevox/ai/express.py`](quevox/ai/express.py
 | **Fused diffusion solver.** All N Euler / guidance steps run as one ONNX graph with shared weights, so one GPU submission per block replaces N round trips. The output is bit-identical. | about 10 % faster, much steadier under game load |
 | **Windowed Whisper front-end.** Upstream builds a 30 s log-mel every block. Express computes only the frames that hold audio, with bit-identical results. | 16 ms → 1 ms per block |
 | **Trimmed vocoder.** BigVGAN renders only the frames that get played, plus 0.25 s of context. | about 10 % less vocoder work, same output |
-| **Realtime GPU priority.** `D3DKMTSetProcessSchedulingPriorityClass(REALTIME)`, the same call OBS makes, plus HIGH CPU priority and an MMCSS "Pro Audio" worker thread. | 145–230 ms → **57 ms** per block while a game is running |
+| **Game profile.** No second guidance pass, windowed Whisper, a 2 s voice prompt, 200 ms blocks and at most 4 diffusion steps, at normal GPU priority. | GPU share while talking 40 % → **17 %**; similarity 0.916 → 0.907 |
+| **Optional REALTIME GPU priority** (*Settings → GPU priority*). `D3DKMTSetProcessSchedulingPriorityClass(REALTIME)`, the same call OBS makes. | 145–230 ms → 57 ms per block under game load, but the game's frames wait: it stutters |
+| **One GPU lock.** DirectML crashes if one thread builds or frees a session while another runs one, which is what switching voices did. Every ONNX Runtime call now goes through one lock, and the last two session sets stay open, so switching back is instant. | crashed on about 1 in 15 voice switches → 0 crashes in a 24-switch stress test |
 | **Small blocks + auto-tune.** 150 ms blocks by default (upstream: 500 ms, or 1500 ms on "high" smoothing). Slower GPUs step up a mode automatically. | the biggest single cut |
 | **Self-correcting jitter buffer.** Headroom comes from the measured worst-case inference time, and delay left by a GPU stall is trimmed back out with a 5 ms crossfade. | upstream: every stall adds delay permanently |
 
@@ -126,7 +130,8 @@ Measured end to end with speech in and converted speech out, in a real-time simu
 |---|---|---|
 | upstream, default (0.5 s blocks) | 1348 ms | 28 |
 | upstream, "high" smoothing, 12 steps | ≈2860 ms | – |
-| **Quévox, `Fast`** | **327 ms** | **0** |
+| **Quévox, `Game` profile, normal GPU priority** | **478 ms** | **0** |
+| Quévox, `Quality`, `Fast`, REALTIME priority | 327 ms | 0 |
 | Quévox, `Ultra` | 282 ms | 12 (recovered) |
 | Quévox, `Fast`, 12 steps | 359 ms | 2 |
 
@@ -134,14 +139,14 @@ Quality is unchanged. Speaker similarity to the target is 0.916 for both engines
 differs from upstream's by 0.04 log-mel L1, while two upstream runs with different noise seeds
 differ by 0.49.
 
-**Reproduce:** run `python tools/e2e_latency.py express fast 6`, `python tools/parity.py 0.15 6`
-and `python tools/quality_sweep.py`.
+**Reproduce:** run `python tools/e2e_latency.py express fast 6 game`, `python tools/gpu_load.py`,
+`python tools/parity.py 0.15 6`, `python tools/quality_sweep.py` and `python tools/switch_stress.py`.
 
 **Options:**
 - Use the classic engine with `--classic` on the CLI, or `"express": false` in a voice file.
 - `"turbo_content": true` in a voice file runs Whisper on the window plus 5 s. It's about 8 ms faster, with slightly different features.
 - `"auto_tune": false` in a voice file turns off the automatic mode step-up.
-- *Settings → GPU priority*: `realtime` (default), `high` or `normal`.
+- *Settings → GPU priority*: `normal` (default), `high` or `realtime`. On the CLI, use `--profile game|balanced|quality`.
 
 > **Gaming tip:** cap your game's frame rate, for example at your monitor's refresh rate. An
 > uncapped game takes every GPU cycle and leaves less time for your voice.

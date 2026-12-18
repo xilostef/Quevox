@@ -242,8 +242,11 @@ def boost_realtime_priority(gpu_level: int = 5) -> dict:
         k32.GetCurrentProcess.restype = wintypes.HANDLE
         k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
         proc = k32.GetCurrentProcess()
-        if k32.SetPriorityClass(proc, 0x00000080):  # HIGH_PRIORITY_CLASS
-            done["cpu"] = "high"
+        # HIGH only when the voice is meant to beat the game; otherwise ABOVE_NORMAL, which keeps
+        # audio glitch-free without taking CPU time from the game's render threads
+        cls, name = (0x00000080, "high") if gpu_level > 0 else (0x00008000, "above normal")
+        if k32.SetPriorityClass(proc, cls):
+            done["cpu"] = name
         gdi = ctypes.WinDLL("gdi32")
         fn = gdi.D3DKMTSetProcessSchedulingPriorityClass
         fn.argtypes = [wintypes.HANDLE, ctypes.c_int]
