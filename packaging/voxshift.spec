@@ -34,7 +34,7 @@ def version_info(description, filename):
 # Dev-only stacks: the standalone app runs AI voices through ONNX Runtime + numpy.
 EXCLUDES = [
     "torch", "torchaudio", "torchvision", "transformers", "tokenizers", "safetensors", "huggingface_hub",
-    "librosa", "numba", "llvmlite", "matplotlib", "onnx", "onnxconverter_common", "onnxruntime.transformers",
+    "librosa", "numba", "llvmlite", "matplotlib", "onnxconverter_common", "onnxruntime.transformers",
     "onnxruntime.quantization", "onnxruntime.tools", "pytest", "IPython", "pandas", "sympy", "networkx",
     "jinja2", "munch", "einops", "yaml", "tqdm", "PyInstaller",
 ]

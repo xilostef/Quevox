@@ -21,8 +21,8 @@ from . import __version__, winsys
 from .audio.cable import find_cables, install_vbcable, is_cable_capture, is_cable_playback
 from .audio.engine import AudioEngine, NoVirtualCable, default_device_name, default_hostapi, list_devices
 from .paths import FROZEN, PACKAGED, VBCABLE_PAGE, log_dir, shown
-from .presets import (NEEDS_DOWNLOAD, SMOOTHING, build_processor, create_ai_voice, delete_user_voice, is_ai,
-                      list_presets, smoothing_overrides, unavailable_reason)
+from .presets import (DEFAULT_LATENCY, LATENCY, NEEDS_DOWNLOAD, build_processor, create_ai_voice,
+                      delete_user_voice, is_ai, latency_overrides, list_presets, unavailable_reason)
 from .settings import Settings
 
 SR = 48000
@@ -311,10 +311,10 @@ class App:
         self.steps = tk.IntVar(value=self.s.diffusion_steps)
         ttk.Spinbox(ai_grid, from_=2, to=30, textvariable=self.steps, width=4,
                     command=self._steps_changed).grid(row=0, column=1, sticky="w", padx=8, pady=2)
-        ttk.Label(ai_grid, text="Smoothing (adds delay)").grid(row=1, column=0, sticky="w")
-        self.smoothing = tk.StringVar(value=self.s.ai_smoothing if self.s.ai_smoothing in SMOOTHING else "off")
-        sm = ttk.Combobox(ai_grid, textvariable=self.smoothing, values=list(SMOOTHING),
-                          state="readonly", width=7)
+        ttk.Label(ai_grid, text="Latency (lower = less delay)").grid(row=1, column=0, sticky="w")
+        self.smoothing = tk.StringVar(value=self.s.ai_latency if self.s.ai_latency in LATENCY else DEFAULT_LATENCY)
+        sm = ttk.Combobox(ai_grid, textvariable=self.smoothing, values=list(LATENCY),
+                          state="readonly", width=9)
         sm.grid(row=1, column=1, sticky="w", padx=8, pady=2)
         sm.bind("<<ComboboxSelected>>", lambda e: self._smoothing_changed())
         # pitch / formant of the converted voice: applied live, remembered per voice
@@ -414,7 +414,7 @@ class App:
         self.progress.start(12)
         self.status.set(f"Loading {spec.get('name')}…")
         steps = int(self.steps.get())  # Tk state is read on the UI thread only
-        smooth = smoothing_overrides(spec, self.smoothing.get())
+        smooth = latency_overrides(spec, self.smoothing.get())
         pitch, formant = self._tone()
 
         def run():
@@ -485,7 +485,7 @@ class App:
             self._load_processor(self.presets[self.current_key])
 
     def _smoothing_changed(self):
-        self.s.ai_smoothing = self.smoothing.get()
+        self.s.ai_latency = self.smoothing.get()
         self.s.save()
         if self.current_key:
             self._load_processor(self.presets[self.current_key])
@@ -521,7 +521,8 @@ class App:
             mic = self._present(s.input_device, "input")
             monitor = self._present(s.monitor_device, "output") or self._default_monitor()
             output = self._present(s.output_device, "output") or "virtual"
-            self.engine = AudioEngine(mic, output, monitor, samplerate=SR, blocksize=512, hostapi=self.hostapi)
+            self.engine = AudioEngine(mic, output, monitor, samplerate=SR, blocksize=512, hostapi=self.hostapi,
+                                      gpu_priority=getattr(s, "gpu_priority", "realtime"))
             self.apply_toggles(save=False)
             self.engine.start()
             self._routing_banner()
@@ -597,7 +598,12 @@ class App:
         mic = f"In Discord/OBS/games pick the microphone “{cable.capture}”" if cable else f"Output: {out}"
         lat = ""
         if self.engine.processor is not None:
-            lat = f"   ·   latency ≈ {1000 * self.engine.processor.latency / SR + self.engine.stream_latency_ms:.0f} ms"
+            proc = self.engine.processor
+            lat = f"   ·   latency ≈ {1000 * proc.latency / SR + self.engine.stream_latency_ms:.0f} ms"
+            if getattr(proc, "express", False):
+                lat += f" (express, {proc.model.provider.replace('ExecutionProvider', '')})"
+            if getattr(proc, "tuned_note", ""):
+                lat += f"   ·   {proc.tuned_note}"
         missing = getattr(self, "_missing", [])
         note = f"   ·   “{missing[0]}” isn't connected, using the system default" if missing else ""
         if not self.s.input_device and is_cable_capture(default_device_name("input", self.hostapi) or ""):

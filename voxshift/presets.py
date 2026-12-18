@@ -26,6 +26,34 @@ SMOOTHING = {
 }
 
 
+# Express engine (ONNX AI voices): absolute block size and right look-ahead per latency
+# mode. The voice file's own block_time is sized for the classic engine and is ignored.
+# If the GPU can't keep up, the engine steps the block up on its own (auto-tune).
+# (block_time seconds, extra_time_right seconds)
+LATENCY = {
+    "ultra": (0.10, 0.02),
+    "fast": (0.15, 0.02),
+    "balanced": (0.25, 0.06),
+    "smooth": (0.40, 0.15),
+    "studio": (0.60, 0.30),
+}
+DEFAULT_LATENCY = "fast"
+_LATENCY_TO_SMOOTHING = {"ultra": "off", "fast": "off", "balanced": "low", "smooth": "medium", "studio": "high"}
+
+
+def is_express(spec: dict) -> bool:
+    return is_ai(spec) and spec.get("backend") == "onnx" and bool(spec.get("express", True))
+
+
+def latency_overrides(spec: dict, level: str) -> dict:
+    """StreamConfig overrides for an AI voice at a latency mode (any engine)."""
+    level = level if level in LATENCY else DEFAULT_LATENCY
+    if not is_express(spec):
+        return smoothing_overrides(spec, _LATENCY_TO_SMOOTHING[level])
+    block, right = LATENCY[level]
+    return {"block_time": block, "extra_time_right": max(right, float(spec.get("extra_time_right", 0.02)))}
+
+
 def smoothing_overrides(spec: dict, level: str) -> dict:
     """StreamConfig overrides for an AI voice at a smoothing level."""
     mult, right = SMOOTHING.get(level, SMOOTHING["off"])

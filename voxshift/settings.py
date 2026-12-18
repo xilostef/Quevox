@@ -20,7 +20,9 @@ class Settings:
     output_gain_db: float = 0.0
     monitor_gain_db: float = -6.0
     diffusion_steps: int = 6
-    ai_smoothing: str = "off"  # presets.SMOOTHING level
+    ai_smoothing: str = "off"  # presets.SMOOTHING level (classic engine; kept for old settings files)
+    ai_latency: str = "fast"   # presets.LATENCY mode (express engine)
+    gpu_priority: str = "realtime"  # realtime | high | normal: GPU scheduling vs. games
     ai_tone: dict = field(default_factory=dict)  # AI voice key -> [pitch, formant] in semitones
     soundboard_dir: str = ""
     start_minimized: bool = False

@@ -1,6 +1,11 @@
 <p align="center"><img src="voxshift/assets/voxshift.png" width="96" alt="VoxShift"></p>
 
-# VoxShift
+# VoxShift Express
+
+> **A low-latency fork of [VoxShift](https://github.com/Metrix187/voxshift).** Same app, same
+> voices, same AI voice pack. The AI voice engine is rebuilt so you hear the converted voice
+> in **about 0.3 s instead of 1–3 s**, and it stays that way while a game is hammering the GPU.
+> See [Express engine](#express-engine) for what changed and the measurements.
 
 <p align="center">
 <a href="https://github.com/Metrix187/voxshift/releases/latest"><img src="https://img.shields.io/github/v/release/Metrix187/voxshift?label=download" alt="Latest release"></a>
@@ -55,7 +60,7 @@ The standard installer is a web installer:
 - [x] **20 real-time voices**: robot, demon, deep, chipmunk, male↔female, radio, telephone, megaphone, cave, alien, ghost, auto-tune and more.
 - [x] **AI voices from your own recording.** Click **New AI voice**, then pick a clip or record 10 s of someone talking. It uses Seed-VC (Whisper encoder → diffusion transformer → BigVGAN) running locally on ONNX Runtime + DirectML, so it works on any DirectX 12 GPU.
   * **Quality (diffusion steps)**: more steps sound cleaner, with diminishing returns past about 10–15. Each step costs GPU time, so if the voice starts stuttering, lower it or raise smoothing. 6–8 is a good start; up to 30 is allowed.
-  * **Smoothing (adds delay)**: `off` / `low` / `medium` / `high`. Higher levels give the model bigger chunks and a peek at what you say next, so the voice is more accurate and steadier, at the cost of extra delay (roughly +0.5 s, +1 s, +2 s with the standard AI voice; the status bar shows the total). Handy for recording or streaming where lag doesn't matter. CLI: `--block-time` and `--lookahead`.
+  * **Latency**: `ultra` / `fast` (default) / `balanced` / `smooth` / `studio`. Lower modes convert in smaller chunks (100 ms … 600 ms) for less delay; higher ones give the model bigger chunks and a peek at what you say next, which is steadier for recording. If your GPU can't keep up with the chosen mode, VoxShift steps up on its own and says so in the status bar, which also shows the total delay. CLI: `--latency`, or `--block-time` and `--lookahead`.
   * **Pitch** and **Formant (voice size)**: move the converted voice up or down in half-semitone steps while you talk, for example a cloned voice a little deeper or smaller. Each AI voice remembers its own setting; anything but 0 adds about 45 ms. CLI: `--pitch` and `--formant`; in a voice file: `pitch_semitones`, `formant_semitones`.
 - [x] **Soundboard**: point it at a folder of sounds and they mix into your mic.
 - [x] **Virtual microphone** (VB-CABLE), plus **hear myself** monitoring on your headphones.
@@ -103,7 +108,7 @@ is going and what looks wrong; it contains no personal data.
 **Where commercial apps are still ahead:**
 * They have much bigger, professionally designed voice libraries.
 * Their virtual mic needs no separate driver install.
-* AI voice latency is lower. VoxShift's AI voices lag about 1 s on DirectML, while its regular effects stay under 100 ms.
+* Their AI voices can lag less still. VoxShift Express's AI voices lag about 0.3 s on DirectML (upstream VoxShift: about 1 s), while its regular effects stay under 100 ms.
 * Their UIs are more polished.
 
 Pull requests welcome.
@@ -115,7 +120,8 @@ Pull requests welcome.
 | radio, telephone | 0.002 | 0 ms |
 | deep, male↔female, auto-tune | ≈0.02 | 43 ms |
 | cave, demon, ghost (convolution reverb) | 0.08–0.12 | 0–43 ms |
-| AI voice, ONNX Runtime + DirectML, 6 steps | 0.65–0.79 | ≈1 s end to end |
+| AI voice, upstream engine, DirectML, 6 steps, 0.5 s blocks | 0.45–0.79 | ≈1.1 s end to end |
+| AI voice, **express engine**, DirectML, 6 steps, 0.16 s blocks | 0.35–0.40 | **≈0.33 s end to end** |
 
 AI quality was measured as speaker similarity to the target recording
 (CAMPPlus embeddings, 0–1):
@@ -125,6 +131,49 @@ AI quality was measured as speaker similarity to the target recording
 | your own voice, unconverted | 0.45 |
 | VoxShift's AI voice | 0.81 |
 | two halves of the same target recording | 0.85 |
+
+## Express engine
+
+The AI voice runs the same Seed-VC networks and weights as upstream VoxShift
+(Whisper encoder → diffusion transformer → BigVGAN). The delay came from how
+they were driven, not from Python: the GPU work is the cost, and Python's
+share of it is well under 1 ms per block. So the fix is in
+[`voxshift/ai/express.py`](voxshift/ai/express.py):
+
+| change | effect |
+|---|---|
+| **Static-shape GPU graphs.** Every network is opened with its batch and sequence length pinned to the stream's exact sizes, so ONNX Runtime folds about 2000 shape ops and DirectML compiles one fused graph. | DiT step 15 → 5.6 ms, vocoder 31 → 18 ms (RTX 4090) |
+| **Fused diffusion solver.** All N Euler / guidance steps are one ONNX graph (weights shared), so a block is one GPU submission instead of N round trips. Bit-identical output. | ~10 % faster, less jitter; much better under game load |
+| **Windowed Whisper front-end.** Upstream computes the 30 s log-mel of a 3 s window every block; only the frames that touch audio are computed now (bit-identical). | 16 ms → 1 ms per block |
+| **Trimmed vocoder.** BigVGAN renders only the mel frames that are played (+ 0.25 s left context). | ~10 % less vocoder work, same output |
+| **Realtime GPU priority.** `D3DKMTSetProcessSchedulingPriorityClass(REALTIME)` (what OBS does) plus HIGH CPU priority and an MMCSS "Pro Audio" worker thread. | With Rainbow Six Siege holding the GPU at ~60 %: 145–230 ms → **57 ms** per block |
+| **Small blocks + auto-tune.** 160 ms blocks by default (upstream: 500 ms; "high" smoothing: 1500 ms); steps up automatically on slower GPUs. | the biggest single cut in delay |
+| **Self-correcting jitter buffer.** Headroom is sized from the measured worst-case inference time instead of a fixed fraction of the block, and delay left behind by a GPU stall is trimmed back out (5 ms crossfade) instead of staying for the rest of the call. | upstream: every stall adds delay permanently |
+
+Measured end to end (speech in → converted speech out, real-time simulation, RTX 4090,
+6 diffusion steps, while Rainbow Six Siege used 55–86 % of the GPU):
+
+| engine / setting | delay | underruns |
+|---|---|---|
+| upstream, default (0.5 s blocks) | 1348 ms | 28 |
+| upstream, "high" smoothing, 12 steps | ≈2860 ms | – |
+| **express, `fast`** | **327 ms** | **0** |
+| express, `ultra` | 282 ms | 12 (recovered) |
+| express, `fast`, 12 steps | 359 ms | 2 |
+
+Quality is unchanged: on the sample clip, speaker similarity to the target is 0.916 for
+both engines, and the express output differs from upstream's by 0.04 log-mel L1, against
+0.49 between two upstream runs with different noise seeds.
+
+Reproduce: `python tools/e2e_latency.py express fast 6`, `python tools/parity.py 0.15 6`,
+`python tools/quality_sweep.py`. Classic engine: `--classic` on the CLI, or
+`"express": false` in a voice file. Options in a voice file: `"turbo_content": true`
+(Whisper on the audio window + 5 s instead of 30 s; ~8 ms faster, slightly different
+features), `"auto_tune": false`. `gpu_priority` in settings.json: `realtime` (default),
+`high` or `normal`.
+
+**Tip for gaming:** cap your game's frame rate (e.g. at your monitor's refresh rate). An
+uncapped game takes every GPU cycle, which leaves less time for the voice.
 
 ## Custom voices
 

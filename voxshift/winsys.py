@@ -217,3 +217,66 @@ def enable_dpi_awareness() -> None:
 def message_box(text: str, title: str = "VoxShift") -> None:
     if IS_WIN:
         ctypes.windll.user32.MessageBoxW(None, text, title, 0x40)
+
+
+# ------------------------------------------------------------------ real-time priority
+def boost_realtime_priority(gpu_level: int = 5) -> dict:
+    """Give this process scheduling priority over games for audio + AI inference.
+
+    * GPU: ``D3DKMTSetProcessSchedulingPriorityClass``, so the Windows GPU scheduler runs
+      the voice's DirectML work ahead of a game's frames (the same call OBS makes).
+      ``gpu_level`` 5 = REALTIME (default; falls back to HIGH where Windows refuses it),
+      4 = HIGH, 0 = leave it. Measured with Rainbow Six Siege holding the GPU at ~60 %:
+      a 6-step block took 145-230 ms at normal or HIGH priority and 57 ms at REALTIME
+      (the same as on an idle GPU). The voice uses the GPU in short bursts, so the game
+      loses only that time.
+    * CPU: HIGH_PRIORITY_CLASS for the process, and the calling thread is registered with
+      MMCSS ("Pro Audio") so Windows treats it like a DAW's audio thread.
+
+    Returns what was applied; every step is best effort and silently skipped off Windows."""
+    done = {}
+    if sys.platform != "win32":
+        return done
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        proc = k32.GetCurrentProcess()
+        if k32.SetPriorityClass(proc, 0x00000080):  # HIGH_PRIORITY_CLASS
+            done["cpu"] = "high"
+        gdi = ctypes.WinDLL("gdi32")
+        fn = gdi.D3DKMTSetProcessSchedulingPriorityClass
+        fn.argtypes = [wintypes.HANDLE, ctypes.c_int]
+        fn.restype = ctypes.c_long
+        levels = ((gpu_level, "realtime" if gpu_level >= 5 else "high"), (4, "high")) if gpu_level > 0 else ()
+        for level, name in levels:
+            if fn(proc, level) == 0:  # STATUS_SUCCESS
+                done["gpu"] = name
+                break
+    except Exception:  # noqa: BLE001
+        pass
+    return done
+
+
+def mmcss_thread(task: str = "Pro Audio"):
+    """Register the calling thread with MMCSS; returns a handle for :func:`mmcss_release`."""
+    if sys.platform != "win32":
+        return None
+    try:
+        av = ctypes.WinDLL("avrt")
+        av.AvSetMmThreadCharacteristicsW.restype = wintypes.HANDLE
+        idx = wintypes.DWORD(0)
+        h = av.AvSetMmThreadCharacteristicsW(task, ctypes.byref(idx))
+        if h:
+            av.AvSetMmThreadPriority(h, 1)  # AVRT_PRIORITY_HIGH
+        return h or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def mmcss_release(handle) -> None:
+    if handle and sys.platform == "win32":
+        try:
+            ctypes.WinDLL("avrt").AvRevertMmThreadCharacteristics(handle)
+        except Exception:  # noqa: BLE001
+            pass

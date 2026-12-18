@@ -12,3 +12,4 @@ checkpoints/
 *.pth
 renders/
 build/
+bench_out/

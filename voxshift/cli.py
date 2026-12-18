@@ -8,10 +8,18 @@ import time
 import numpy as np
 
 
-def _ai_overrides(a) -> dict:
-    return {"diffusion_steps": a.diffusion_steps, "block_time": a.block_time,
-            "inference_cfg_rate": a.cfg_rate, "extra_time_right": a.lookahead,
-            "pitch_semitones": a.pitch, "formant_semitones": a.formant}
+def _ai_overrides(a, spec: dict | None = None) -> dict:
+    out = {}
+    if spec is not None and getattr(a, "latency", None):
+        from .presets import latency_overrides
+        out.update(latency_overrides(spec, a.latency))
+    if getattr(a, "classic", False):
+        out["express"] = False
+    out.update({k: v for k, v in {
+        "diffusion_steps": a.diffusion_steps, "block_time": a.block_time,
+        "inference_cfg_rate": a.cfg_rate, "extra_time_right": a.lookahead,
+        "pitch_semitones": a.pitch, "formant_semitones": a.formant}.items() if v is not None})
+    return out
 
 
 def cmd_devices(a):
@@ -45,7 +53,9 @@ def cmd_convert(a):
         x = resample_poly(x, sr // g, sr_in // g)
     spec = load_spec(a.voice)
     t0 = time.perf_counter()
-    proc = build_processor(spec, sr, reference=a.reference, device=a.device, **_ai_overrides(a))
+    proc = build_processor(spec, sr, reference=a.reference, device=a.device, **_ai_overrides(a, spec))
+    if hasattr(proc, "warmup"):  # compile the GPU graphs before timing (as the live path does)
+        proc.warmup()
     load_s = time.perf_counter() - t0
     block = getattr(proc, "preferred_blocksize", None) or a.blocksize
     lat = proc.latency
@@ -136,11 +146,18 @@ def cmd_live(a):
     except NoVirtualCable as e:
         raise SystemExit(str(e))
     spec = load_spec(a.voice)
+    from .winsys import boost_realtime_priority
+    boost_realtime_priority()  # before warm-up, so auto-tuning measures what the stream will get
     proc = build_processor(spec, a.sr, reference=a.reference, ai_mode=a.ai_mode, device=a.device,
-                           **_ai_overrides(a))
+                           **_ai_overrides(a, spec))
     if hasattr(proc, "warmup"):
         print("warming up model…")
         proc.warmup()
+        if getattr(proc, "tuned_note", ""):
+            print(proc.tuned_note)
+        engine = "express" if getattr(proc, "express", False) else "classic"
+        print(f"AI engine: {engine}, block {1000 * proc.streamer.block_frame / a.sr:.0f} ms, "
+              f"voice latency ≈ {1000 * proc.latency / a.sr:.0f} ms (+ audio device)")
     eng.set_processor(proc)
     eng.start()
     print(f"live: {spec.get('name')} | in={eng.input_device} out={eng.output_device} "
@@ -197,6 +214,10 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--cfg-rate", type=float)
         s.add_argument("--lookahead", type=float,
                        help="AI right look-ahead in seconds (more delay, more accurate)")
+        s.add_argument("--latency", choices=["ultra", "fast", "balanced", "smooth", "studio"],
+                       help="AI latency mode (express engine); --block-time / --lookahead override it")
+        s.add_argument("--classic", action="store_true",
+                       help="AI voices: use the original (slower) ONNX engine instead of express")
         s.add_argument("--pitch", type=float, help="AI voices: shift the converted voice's pitch (semitones)")
         s.add_argument("--formant", type=float,
                        help="AI voices: shift the converted voice's formants (semitones; lower = bigger, deeper)")
@@ -214,7 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="'virtual' (default: first detected virtual cable) or a device name/index")
     s.add_argument("--monitor", "-m", help="headphones for 'hear myself'")
     s.add_argument("--hostapi")
-    s.add_argument("--ai-mode", choices=["inline", "threaded"], default="inline")
+    s.add_argument("--ai-mode", choices=["inline", "threaded"], default="threaded")
     s.set_defaults(fn=cmd_live)
 
     s = sub.add_parser("cable", help="find and self-test virtual microphones, or install VB-CABLE")

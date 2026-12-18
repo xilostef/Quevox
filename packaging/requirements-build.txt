@@ -6,6 +6,8 @@ scipy==1.18.1
 sounddevice==0.5.6
 soundfile==0.14.0
 onnxruntime-directml==1.24.4
+# express engine: builds the fused diffusion graph at voice load
+onnx==1.23.2
 pystray==0.19.5
 pillow==12.3.0
 sv-ttk==2.6.1

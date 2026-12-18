@@ -159,8 +159,11 @@ class _MonitorFifo:
 
 class AudioEngine:
     def __init__(self, input_device=None, output_device=None, monitor_device=None,
-                 samplerate: int = 48000, blocksize: int = 512, hostapi: str | None = None):
+                 samplerate: int = 48000, blocksize: int = 512, hostapi: str | None = None,
+                 gpu_priority: str = "realtime"):
         self.hostapi = hostapi or default_hostapi()
+        self.gpu_priority = gpu_priority
+        self.priority: dict = {}
         self.input_device = resolve_device(input_device, "input", self.hostapi)
         self.output_device = resolve_device(output_device, "output", self.hostapi)
         self.monitor_device = resolve_device(monitor_device, "output", self.hostapi) if monitor_device else None
@@ -217,6 +220,11 @@ class AudioEngine:
         return None
 
     def start(self) -> None:
+        if not getattr(AudioEngine, "_boosted", False):  # GPU + CPU priority over games, once
+            from ..winsys import boost_realtime_priority
+            AudioEngine._boosted = True
+            level = {"realtime": 5, "high": 4}.get(self.gpu_priority, 0)
+            self.priority = boost_realtime_priority(level)
         self._blocksize = getattr(self.processor, "preferred_blocksize", None) or self.default_blocksize
         out_ch = min(2, sd.query_devices(self.output_device or sd.default.device[1])["max_output_channels"])
         self._out_ch = out_ch

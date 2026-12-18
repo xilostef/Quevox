@@ -88,7 +88,7 @@ def test_ai_processor_applies_and_reports_the_tone(monkeypatch):
 
     monkeypatch.setattr(onnx_backend.OnnxSeedVCModel, "get", classmethod(lambda cls, *a: object()))
     monkeypatch.setattr(onnx_backend, "NumpyStreamer", Streamer)
-    spec = {"engine": "seedvc", "backend": "onnx", "model": "m", "pitch_semitones": 4}
+    spec = {"engine": "seedvc", "backend": "onnx", "express": False, "model": "m", "pitch_semitones": 4}
     proc = seedvc.SeedVCProcessor(spec, SR)
     plain = seedvc.SeedVCProcessor({**spec, "pitch_semitones": 0}, SR)
     assert proc.latency == plain.latency + proc.tone.latency > plain.latency

@@ -450,6 +450,12 @@ class ToneShift:
         return y * ramp
 
 
+# Express engine auto-tuning: if the GPU can't convert a block in this fraction of the block's
+# own duration, step up to the next block size (more time per pass, a bit more delay).
+AUTO_TUNE_RTF = 0.8
+AUTO_TUNE_LADDER = (0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60)
+
+
 class SeedVCProcessor:
     """Adapts the fixed-block streamer to arbitrary host block sizes.
 
@@ -458,13 +464,27 @@ class SeedVCProcessor:
     ``mode="threaded"`` — a worker thread converts while the audio
                               callback only moves samples; adds one block of
                               latency but never blocks the callback.
+
+    ONNX voices run on the express engine (:mod:`voxshift.ai.express`) unless the voice
+    says ``"express": false``. In threaded mode the output buffer is a self-correcting
+    jitter buffer: a GPU stall (a game loading, a driver hiccup) briefly underruns, and the
+    delay it added is trimmed back out afterwards instead of staying for the rest of the call.
     """
 
     def __init__(self, spec: dict, sr: int, mode: str = "inline", device: str | None = None):
         self.spec = spec
         self.name = spec.get("name", "AI voice")
         self.cfg = StreamConfig.from_spec(spec)
-        if spec.get("backend") == "onnx":  # torch-free: ONNX Runtime + numpy (standalone build)
+        self.express = spec.get("backend") == "onnx" and bool(spec.get("express", True))
+        self.auto_tune = bool(spec.get("auto_tune", True))
+        self.tuned_note = ""
+        if self.express:
+            from .express import ExpressModel, ExpressStreamer
+            self.model = ExpressModel.get(spec.get("onnx_dir", f"models/onnx/{spec.get('model')}"),
+                                          spec.get("providers"))
+            self.streamer = ExpressStreamer(self.model, sr, self.cfg,
+                                            content_window=bool(spec.get("turbo_content", False)))
+        elif spec.get("backend") == "onnx":  # torch-free: ONNX Runtime + numpy (standalone build)
             from .onnx_backend import NumpyStreamer, OnnxSeedVCModel
             self.model = OnnxSeedVCModel.get(spec.get("onnx_dir", f"models/onnx/{spec.get('model')}"),
                                            spec.get("providers"))
@@ -481,8 +501,12 @@ class SeedVCProcessor:
         self.preferred_blocksize = self.streamer.block_frame if mode == "inline" else None
         self.headroom = float(spec.get("rtf_headroom", 0.9))  # inference time as a fraction of a block
         self.error: str | None = None  # set by the worker if conversion fails
+        self.underruns = 0
+        self.trimmed_ms = 0.0
         self._in = np.zeros(0)
         self._out = np.zeros(self._prefill())
+        self._win_min = None          # lowest output-buffer level in the current window
+        self._win_left = sr // 2      # samples until the window closes (0.5 s)
         self._q_in: queue.Queue = queue.Queue()
         self._q_out: queue.Queue = queue.Queue()
         self._lock = threading.Lock()
@@ -501,6 +525,10 @@ class SeedVCProcessor:
     def latency(self) -> int:
         return self.streamer.latency + self._prefill() + self.tone.latency
 
+    @property
+    def block_time(self) -> float:
+        return self.streamer.block_frame / self.sr
+
     def set_tone(self, pitch: float = 0.0, formant: float = 0.0) -> None:
         """Shift the converted voice by ``pitch`` / ``formant`` semitones; safe while running."""
         self.tone.set(pitch, formant)
@@ -509,21 +537,59 @@ class SeedVCProcessor:
         with self._lock:
             self.streamer.set_reference(path)
 
+    def _measure(self, blocks: int = 8) -> tuple[float, float]:
+        """(typical, worst-case) inference time in seconds over ``blocks`` speech-like blocks;
+        worst case is the 2nd-slowest, so one hiccup doesn't count."""
+        rng = np.random.default_rng(0)
+        times = []
+        with self._lock:
+            for i in range(blocks + 3):  # the first calls compile kernels for these shapes
+                self.streamer.process_block(rng.standard_normal(self.streamer.block_frame) * 0.05)
+                if i >= 3:
+                    times.append(self.streamer.last_infer_ms / 1000)
+            self.streamer._prev_loud = False
+        times.sort()
+        return float(np.median(times)), times[-2] if len(times) > 1 else times[-1]
+
     def warmup(self) -> None:
         if self.streamer.prompt is None:
             return
-        block = np.random.default_rng(0).standard_normal(self.streamer.block_frame) * 0.05
-        with self._lock:
-            for _ in range(2):  # 1st call compiles kernels for these shapes; time the 2nd
-                self.streamer.process_block(block)
-            self.streamer._prev_loud = False
-        if self.mode == "threaded":  # size the prefill from measured speed (+35 % margin)
+        typical, worst = self._measure()
+        if self.express and self.auto_tune and self.mode == "threaded":
+            start = self.block_time
+            # decide on the typical time: the worst case can be another voice still converting
+            # (voice switch) or a game frame; the headroom below absorbs those
+            while typical > AUTO_TUNE_RTF * self.block_time:
+                # jump straight to the rung that should fit (each rung rebuilds GPU graphs)
+                need = max(self.block_time + 1e-6, 1.1 * typical / AUTO_TUNE_RTF)
+                bigger = [b for b in AUTO_TUNE_LADDER if b >= need - 0.01]
+                if not bigger:
+                    if self.block_time >= AUTO_TUNE_LADDER[-1] - 1e-6:
+                        break
+                    bigger = [AUTO_TUNE_LADDER[-1]]
+                with self._lock:
+                    self.streamer.retime(bigger[0])
+                typical, worst = self._measure()
+            if self.block_time > start + 1e-6:
+                self.tuned_note = (f"GPU too slow for {start * 1000:.0f} ms blocks; "
+                                   f"using {self.block_time * 1000:.0f} ms")
+        if self.mode == "threaded":  # size the prefill from measured worst case (+25 % and 10 ms)
             n = self.streamer.block_frame
-            measured = self.streamer.last_infer_ms / 1000 * self.sr / n
-            self.headroom = float(np.clip(1.35 * measured, 0.3, 1.0))
+            floor = 0.15 if self.express else 0.3
+            self.headroom = float(np.clip((1.25 * worst + 0.010) * self.sr / n, floor, 1.0))
             self._out = np.zeros(self._prefill())
+        self._in = np.zeros(0)
+        reset = getattr(self.streamer, "_reset_buffers", None)
+        if reset is not None:  # forget the warm-up noise (input context, crossfade tail)
+            with self._lock:
+                reset()
 
     def _run(self):
+        try:
+            from ..winsys import mmcss_thread
+            mmcss_thread("Pro Audio")  # Windows: schedule like a DAW's audio thread
+        except Exception:  # noqa: BLE001
+            pass
         while not self._stop.is_set():
             try:
                 blk = self._q_in.get(timeout=0.1)
@@ -544,6 +610,33 @@ class SeedVCProcessor:
 
     def close(self):
         self._stop.set()
+        close = getattr(self.streamer, "close", None)
+        if close is not None:
+            def later():  # the worker may be mid-block: let it finish before the sessions go
+                w = getattr(self, "_worker", None)
+                if w is not None:
+                    w.join(timeout=5)
+                with self._lock:
+                    close()
+            threading.Thread(target=later, daemon=True).start()
+
+    def _trim_stall(self, consumed: int) -> None:
+        """Jitter buffer: after a stall, cut the delay it added back out (5 ms crossfade)."""
+        level = len(self._out)
+        self._win_min = level if self._win_min is None else min(self._win_min, level)
+        self._win_left -= consumed
+        if self._win_left > 0:
+            return
+        excess = self._win_min - int(self.headroom * self.streamer.block_frame)
+        self._win_min, self._win_left = None, self.sr // 2
+        fade = self.sr // 200
+        # in steady state the buffer never holds more than the headroom just before a block
+        # lands; anything above that (plus slack) is delay left over from an underrun
+        if excess > self.sr // 100 and len(self._out) > excess + fade:
+            ramp = np.linspace(0.0, 1.0, fade)
+            head = self._out[:fade] * (1 - ramp) + self._out[excess: excess + fade] * ramp
+            self._out = np.concatenate([head, self._out[excess + fade:]])
+            self.trimmed_ms += 1000 * excess / self.sr
 
     def process(self, x: np.ndarray) -> np.ndarray:
         n = self.streamer.block_frame
@@ -558,6 +651,9 @@ class SeedVCProcessor:
         while not self._q_out.empty():
             self._out = np.concatenate([self._out, self._q_out.get_nowait()])
         if len(self._out) < len(x):  # worker fell behind: emit silence rather than glitching
+            self.underruns += 1
             self._out = np.concatenate([np.zeros(len(x) - len(self._out)), self._out])
         y, self._out = self._out[: len(x)], self._out[len(x):]
+        if self.mode == "threaded" and self.express:
+            self._trim_stall(len(x))
         return self.tone.process(y)
