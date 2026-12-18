@@ -1,17 +1,23 @@
 <p align="center"><img src="voxshift/assets/voxshift.png" width="96" alt="VoxShift"></p>
 
-# VoxShift Express
+# Quévox
 
-> **A low-latency fork of [VoxShift](https://github.com/Metrix187/voxshift).** Same app, same
-> voices, same AI voice pack. The AI voice engine is rebuilt so you hear the converted voice
-> in **about 0.3 s instead of 1–3 s**, and it stays that way while a game is hammering the GPU.
-> See [Express engine](#express-engine) for what changed and the measurements.
+**Quévox is a low-latency real-time voice changer for Windows, built on
+[VoxShift](https://github.com/Metrix187/voxshift) by
+[Metrix187](https://github.com/Metrix187).** It keeps the VoxShift app, voices
+and AI voice pack, and rebuilds the AI voice engine: you hear the converted voice
+in **about 0.3 s instead of 1–3 s**, and it stays that way while a game is
+hammering the GPU. See [Express engine](#express-engine) for what changed and the
+measurements.
+
+> **Credit:** everything except the express engine and its supporting changes is
+> VoxShift's work, by Metrix187, licensed GPL-3.0. Quévox is a derivative under
+> the same license, and the full VoxShift commit history is kept in this repository.
+> Inside the code and app the program is still called VoxShift (package
+> `voxshift`); only this repository is renamed.
 
 <p align="center">
-<a href="https://github.com/Metrix187/voxshift/releases/latest"><img src="https://img.shields.io/github/v/release/Metrix187/voxshift?label=download" alt="Latest release"></a>
-<a href="https://github.com/Metrix187/voxshift/releases"><img src="https://img.shields.io/github/downloads/Metrix187/voxshift/total" alt="Downloads"></a>
-<a href="LICENSE"><img src="https://img.shields.io/github/license/Metrix187/voxshift" alt="GPL-3.0"></a>
-<a href="https://github.com/Metrix187/voxshift/actions/workflows/tests.yml"><img src="https://github.com/Metrix187/voxshift/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0"></a>
 </p>
 
 **VoxShift is a free, open-source real-time voice changer for Windows and an
@@ -34,12 +40,13 @@ If VoxShift is useful to you, a star helps other people find it.
 
 ## Download
 
-Get **`VoxShift-Setup-<version>.exe`** (about 60 MB) from
-[Releases](../../releases/latest) and run it.
+> Quévox has no installer of its own yet: run it from source (see
+> [Build from source](#build-from-source)). The installers below are upstream
+> VoxShift's, from [its Releases page](https://github.com/Metrix187/voxshift/releases/latest),
+> and have the original (slower) AI engine. Its AI voice pack is the same one Quévox uses.
 
-> Several other projects are also called VoxShift. This one lives at
-> [github.com/Metrix187/voxshift](https://github.com/Metrix187/voxshift), and
-> its installers are only published on that repo's Releases page.
+Get **`VoxShift-Setup-<version>.exe`** (about 60 MB) from
+[VoxShift's Releases](https://github.com/Metrix187/voxshift/releases/latest) and run it.
 
 For a PC with no internet, or to keep a full copy, take
 **`VoxShift-Setup-<version>-offline.exe`** (about 880 MB) instead. It has the
@@ -209,8 +216,8 @@ You need Python 3.12. An NVIDIA GPU is only needed for the PyTorch developer
 path.
 
 ```bash
-git clone --recurse-submodules https://github.com/Metrix187/voxshift.git
-cd voxshift
+git clone --recurse-submodules https://github.com/xilostef/Quevox.git
+cd Quevox
 python -m venv .venv
 .venv\Scripts\python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
 .venv\Scripts\python -m pip install -r requirements.txt pyinstaller pystray pillow sv-ttk
@@ -281,7 +288,10 @@ and VB-Audio's own terms.
 
 ## License and credits
 
-VoxShift is licensed under **GPL-3.0**. Third-party components and model
+Quévox is based on [VoxShift](https://github.com/Metrix187/voxshift) by
+[Metrix187](https://github.com/Metrix187); the express engine
+(`voxshift/ai/express.py` and the related changes) was added in Quévox.
+Both are licensed under **GPL-3.0**. Third-party components and model
 licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 * AI voice conversion: [Seed-VC](https://github.com/Plachtaa/seed-vc) (GPL-3.0).
 * Vocoder: [BigVGAN](https://github.com/NVIDIA/BigVGAN) (MIT).
